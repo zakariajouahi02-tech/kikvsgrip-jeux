@@ -1,0 +1,5 @@
+{
+  "_about": "Countries that must never be shown or named in the game. js/guard.js refuses any show that contains one.",
+  "codes": ["ir", "iq", "sy", "af", "ru", "by", "ua", "kp", "cn", "tw", "cu", "ve", "il", "ps", "rs", "xk", "tr", "pk"],
+  "names": ["Iran", "Iraq", "Syria", "Afghanistan", "Russia", "Belarus", "Ukraine", "North Korea", "China", "Taiwan", "Cuba", "Venezuela", "Israel", "Palestine", "Serbia", "Kosovo", "Turkey", "Türkiye", "Pakistan"]
+}

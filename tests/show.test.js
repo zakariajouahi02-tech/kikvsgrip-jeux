@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { CONFIG, FAMILIES } from '../js/config.js';
+import { buildShow, fairPair, utcDate, msToNextShow } from '../js/show.js';
+import { assertClean } from '../js/guard.js';
+import { questionScore, speedOf, tally } from '../js/score.js';
+import { finishDay, streakOn, weekOf } from '../js/storage.js';
+import { searcher } from '../js/search.js';
+import { shareText } from '../js/share.js';
+
+const root = new URL('..', import.meta.url);
+const read = (p) => readFileSync(new URL(p, root), 'utf8');
+const { countries } = JSON.parse(read('data/countries.json'));
+const excluded = JSON.parse(read('data/excluded.json'));
+const by = Object.fromEntries(countries.map((c) => [c.code, c]));
+const DAYS = 3653; // ten years of shows
+const dates = [...Array(DAYS).keys()].map((i) => utcDate(Date.parse(CONFIG.firstShow) + i * 86400000));
+const shows = dates.map((d) => buildShow(d, countries, excluded));
+const all = (family) => shows.flatMap((s) => s.rounds.filter((r) => r.family === family).flatMap((r) => r.questions));
+
+test('no excluded country in ten years of shows, in the data, the flags or the texts', () => {
+  assert.equal(excluded.codes.length, 18);
+  shows.forEach((s) => {
+    const codes = s.rounds.flatMap((r) => r.questions.flatMap((q) => q.codes ?? [q.code]));
+    codes.forEach((c) => assert.ok(!excluded.codes.includes(c)));
+  });
+  assertClean(countries, excluded, 'countries.json');
+  const files = readdirSync(new URL('assets/flags', root)).filter((f) => f.endsWith('.svg')).map((f) => f.replace('.svg', ''));
+  assert.deepEqual(files.sort(), countries.map((c) => c.code).sort());
+  for (const f of ['index.html', 'js/text.js', 'js/share.js', 'js/rounds.js', 'js/main.js']) assertClean(read(f), excluded, f);
+});
+
+test('the guard refuses an excluded country by code or by name', () => {
+  for (const bad of [{ code: 'ru' }, { a: ['fr', 'IL'] }, 'Turkey', 'TÜRKIYE', 'the border with China', { neighbours: ['fr', 'pk'] }]) {
+    assert.throws(() => assertClean(bad, excluded), /Excluded/);
+  }
+  assertClean(['Indochinax', 'fr', 'Niger'], excluded);
+  // A bad entry slipped into the data stops the show from being built.
+  const poisoned = countries.map((c) => (c.level === 1 ? { ...c, name: 'Cuba' } : c));
+  assert.throws(() => buildShow('2026-12-23', poisoned, excluded), /Excluded/);
+});
+
+test('same date, same show; other date, other show', () => {
+  assert.deepEqual(buildShow('2027-03-01', countries, excluded), buildShow('2027-03-01', [...countries].reverse(), excluded));
+  assert.notDeepEqual(shows[0].rounds, shows[1].rounds);
+  assert.equal(shows[0].number, 1);
+  assert.equal(msToNextShow(Date.parse('2026-12-23T23:59:59Z')), 1000);
+});
+
+test('three different families a day, all four come up evenly', () => {
+  const seen = {};
+  shows.forEach((s) => {
+    const f = s.rounds.map((r) => r.family);
+    assert.equal(new Set(f).size, 3);
+    f.forEach((x) => { seen[x] = (seen[x] ?? 0) + 1; });
+    s.rounds.forEach((r) => assert.equal(r.questions.length, CONFIG[r.family].questions));
+  });
+  FAMILIES.forEach((f) => assert.ok(Math.abs(seen[f] / DAYS - 0.75) < 0.05, `${f}: ${seen[f]}`));
+});
+
+test('a flag to recognise is never shown with its name in the same show', () => {
+  shows.forEach((s) => {
+    const of = (f) => s.rounds.filter((r) => r.family === f).flatMap((r) => r.questions.flatMap((q) => q.codes ?? [q.code]));
+    const named = [...of('reveal'), ...of('letters'), ...of('bigger')];
+    assert.equal(new Set(named).size, named.length, s.date);
+  });
+});
+
+test('hidden flag: no twin flags, 24 tiles, answers rarely come back within 5 days', () => {
+  all('reveal').forEach((q) => { assert.ok(!by[q.code].twin); assert.equal(new Set(q.tiles).size, 24); });
+  let close = 0;
+  shows.forEach((s, i) => {
+    const mine = s.rounds.find((r) => r.family === 'reveal')?.questions.map((q) => q.code) ?? [];
+    const old = shows.slice(Math.max(0, i - 5), i).flatMap((o) => o.rounds.find((r) => r.family === 'reveal')?.questions.map((q) => q.code) ?? []);
+    if (mine.some((c) => old.includes(c))) close++;
+  });
+  assert.ok(close / DAYS < 0.15, `repeats within 5 days: ${close}`);
+});
+
+test('flag math: right answer, 4 different positive choices, answer not always at the same place', () => {
+  const place = [0, 0, 0, 0];
+  all('equation').forEach((q) => {
+    const v = q.codes.map((c) => by[c].colors);
+    v.forEach((x) => assert.ok(x >= 2));
+    const js = v.map((x, i) => x + ({ '×': '*', '−': '-', '+': '+' }[q.ops[i]] ?? '')).join('');
+    assert.equal(Function(`return ${js}`)(), q.answer);
+    assert.equal(new Set(q.choices).size, 4);
+    assert.ok(q.choices.every((c) => c > 0));
+    assert.equal(new Set(q.codes).size, q.codes.length);
+    place[q.choices.indexOf(q.answer)]++;
+  });
+  const n = place.reduce((a, b) => a + b);
+  place.forEach((p) => assert.ok(p / n > 0.15 && p / n < 0.4, String(place)));
+});
+
+test('missing letters: the bank can always complete the name', () => {
+  all('letters').forEach((q) => {
+    const word = by[q.code].name.toUpperCase();
+    const bank = [...q.bank];
+    assert.equal(bank.length, 8);
+    q.missing.forEach((k) => { const i = bank.indexOf(word[k]); assert.ok(i >= 0); bank.splice(i, 1); });
+    assert.ok(q.missing.length >= 2 && q.missing.length <= 5);
+  });
+});
+
+test('bigger country: both sources agree on the winner by at least 30 %', () => {
+  all('bigger').forEach((q) => {
+    const [a, b] = q.codes.map((c) => by[c]);
+    assert.ok(a.area.ok && b.area.ok && fairPair(a, b, 1.3));
+    const win = by[q.answer], lose = win === a ? b : a;
+    assert.ok(win.area.cia > lose.area.cia && win.area.wikipedia > lose.area.wikipedia);
+  });
+});
+
+test('score: perfect is 1000, nothing is 0, rounds add up', () => {
+  assert.equal(speedOf(2, 5, 30), 1);
+  assert.equal(speedOf(30, 5, 30), 0);
+  assert.equal(questionScore({ correct: false, speed: 1 }), 0);
+  assert.ok(questionScore({ correct: true, speed: 0 }) > 0.5);
+  assert.ok(questionScore({ correct: true, speed: 1, wrong: 1 }) < 1);
+  assert.deepEqual(tally([[1, 1, 1], [1, 1, 1], [1, 1, 1, 1, 1]], [3, 3, 5]), { rounds: [333, 334, 333], total: 1000 });
+  assert.equal(tally([[0, 0, 0]], [3, 3, 5]).total, 0);
+  for (let i = 0; i < 500; i++) {
+    const r = [3, 3, 5].map((n) => Array.from({ length: n }, () => Math.random()));
+    const t = tally(r, [3, 3, 5]);
+    assert.equal(t.rounds.reduce((a, b) => a + b), t.total);
+  }
+});
+
+test('week and streak', () => {
+  let s = { days: {}, streak: { count: 0, last: null } };
+  s = finishDay(s, '2026-12-26', { score: 500 }); // Saturday
+  s = finishDay(s, '2026-12-27', { score: 600 });
+  s = finishDay(s, '2026-12-28', { score: 700 }); // Monday: new week
+  assert.equal(streakOn(s, '2026-12-28'), 3);
+  assert.equal(streakOn(s, '2026-12-29'), 3);
+  assert.equal(streakOn(s, '2026-12-30'), 0);
+  assert.equal(weekOf(s, '2026-12-28').total, 700);
+  assert.equal(weekOf(s, '2026-12-27').total, 1100);
+  assert.equal(finishDay(s, '2026-12-28', { score: 999 }).days['2026-12-28'].score, 700); // no second try
+  assert.equal(finishDay(s, '2027-01-02', { score: 1 }).streak.count, 1);
+});
+
+test('search: other names, accents, and nothing for excluded countries', () => {
+  const find = searcher(countries);
+  const first = { usa: 'us', holland: 'nl', 'cote d ivoire': 'ci', 'Côte': 'ci', uk: 'gb', bra: 'br', 'south k': 'kr', niger: 'ne', MEX: 'mx' };
+  for (const [q, code] of Object.entries(first)) assert.equal(find(q)[0]?.code, code, q);
+  excluded.names.forEach((n) => assert.deepEqual(find(n), [], n));
+  assert.deepEqual(find('   '), []);
+  countries.forEach((c) => assert.equal(find(c.name)[0].code, c.code));
+});
+
+test('shared text gives no answer away', () => {
+  const day = { score: 742, rounds: shows[0].rounds.map((r) => ({ family: r.family, marks: r.questions.map((_, i) => i % 2) })) };
+  const text = shareText(day, 1, 'https://example.com/');
+  countries.forEach((c) => assert.ok(!text.toLowerCase().includes(c.name.toLowerCase()), c.name));
+  assert.match(text, /742\/1000/);
+});
+
+test('every local file named in the page exists', () => {
+  for (const [, f] of read('index.html').matchAll(/(?:href|src)="([^":]+)"/g)) assert.ok(existsSync(new URL(f, root)), f);
+});

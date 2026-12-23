@@ -1,0 +1,17 @@
+// Every number you may want to tune is here.
+export const CONFIG = {
+  firstShow: '2026-12-23', // show #1 (UTC)
+  roundsPerShow: 3,
+  maxScore: 1000,
+  // Share of a question's points given for being right; the rest is for speed.
+  basePart: 0.6,
+  // Each wrong try multiplies the points of the question by this.
+  wrongTryFactor: 0.75,
+  youtube: 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1',
+  // limit = seconds to answer, grace = seconds during which speed stays at 100 %.
+  reveal: { questions: 3, cols: 6, rows: 4, secondsPerTile: 1, afterLastTile: 10, graceTiles: 5, wrongGuessTiles: 3, tries: 3 },
+  equation: { questions: 3, limit: 30, grace: 5 },
+  letters: { questions: 3, limit: 30, grace: 5, bank: 8, tries: 3 },
+  bigger: { questions: 5, limit: 12, grace: 2.5, minRatio: 1.3 },
+};
+export const FAMILIES = ['reveal', 'equation', 'letters', 'bigger'];

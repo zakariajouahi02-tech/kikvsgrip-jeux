@@ -1,0 +1,19 @@
+# Kik vs Grip : le show de drapeaux du jour
+
+Jeu web gratuit : 3 manches de drapeaux par jour, les mêmes pour tout le monde (date UTC). Le plan complet est dans `BRIEF.md`.
+
+Site statique, sans compilation : `npm start`, puis http://localhost:8080. En local seulement, `?date=2027-01-05` joue un autre jour.
+
+| Quoi | Où |
+| --- | --- |
+| Tous les textes (à traduire plus tard) | `js/text.js` |
+| Réglages : durées, essais, points | `js/config.js` |
+| Tirage du show du jour | `js/show.js` |
+| Les 4 jeux | `js/rounds.js` |
+| Kik et Grip en SVG | `js/characters.js` |
+| Pays exclus et leur vérification | `data/excluded.json`, `js/guard.js` |
+| Données des pays, avec les 2 sources | `data/countries.json` (créé par `tools/build_countries.py`) |
+
+Tests : `npm test` (règles, 10 ans de shows) et `npm run test:browser` (parties complètes sur cellulaire et ordi, demande Playwright).
+
+Licences : drapeaux flag-icons (MIT), polices Luckiest Guy (Apache 2.0) et Barlow (OFL). Les textes des licences sont à côté des fichiers.

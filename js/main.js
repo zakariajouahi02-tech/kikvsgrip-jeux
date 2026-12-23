@@ -1,0 +1,295 @@
+import { CONFIG } from './config.js';
+import { T } from './text.js';
+import { h, picturesReady } from './dom.js';
+import { kik, grip } from './characters.js';
+import { buildShow, utcDate, msToNextShow } from './show.js';
+import { assertClean } from './guard.js';
+import { searcher } from './search.js';
+import { questionScore, tally } from './score.js';
+import { load, save, finishDay, streakOn, weekOf } from './storage.js';
+import { ROUNDS } from './rounds.js';
+import { shareText, share } from './share.js';
+
+const app = document.getElementById('app');
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+// On a developer's machine only: ?date=2027-01-05 plays another day.
+const today = () => (LOCAL && new URLSearchParams(location.search).get('date')) || utcDate();
+
+let show, byCode, search, state, counts;
+let leave = () => {}; // stops the timers of the current screen
+
+document.documentElement.lang = T.lang;
+document.title = T.title;
+
+function screen(name, ...children) {
+  leave();
+  leave = () => {};
+  document.body.dataset.screen = name;
+  const main = h(`main.screen.${name}`, children);
+  app.replaceChildren(main);
+  scrollTo(0, 0);
+  return main;
+}
+
+const bubble = (text, cls = '') => h(`p.bubble${cls}`, text);
+const logo = (tag = 'p') => h(`${tag}.logo`, h('span', 'Kik'), h('small', 'vs'), h('span', 'Grip'));
+
+/* ---------- start ---------- */
+async function start() {
+  screen('wait', h('p.loading', T.loading));
+  try {
+    const [data, excluded] = await Promise.all(['data/countries.json', 'data/excluded.json'].map(async (url) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      return r.json();
+    }));
+    const { countries } = data;
+    assertClean(countries.map((c) => ({ code: c.code, name: c.name, aliases: c.aliases, neighbours: c.neighbours })), excluded, 'countries.json');
+    byCode = Object.fromEntries(countries.map((c) => [c.code, c]));
+    search = searcher(countries);
+    show = buildShow(today(), countries, excluded);
+    counts = show.rounds.map((r) => r.questions.length);
+    state = load();
+    if (state.progress?.date !== show.date) state.progress = null;
+    if (state.days[show.date]) results(); else home();
+  } catch (e) {
+    console.error(e);
+    screen('wait', h('p.loading', T.error), h('button.main-button', { type: 'button', onclick: () => location.reload() }, T.reload));
+  }
+}
+
+/* ---------- home ---------- */
+function home() {
+  const p = state.progress;
+  const played = weekOf(state, show.date).total > 0;
+  screen('home',
+    logo('h1'),
+    h('p.tagline', T.tagline),
+    h('div.duo',
+      h('div.who', bubble(T.homeKik, '.left'), h('div', { html: kik('determined', [0.6, 0]) })),
+      h('div.who', bubble(T.homeGrip, '.right'), h('div', { html: grip('smug', [-0.8, 0.3]) }))),
+    h('div.ticket',
+      h('p.show-number', T.showNumber(show.number), h('span', T.date(show.date))),
+      h('p', T.homePitch),
+      h('button.main-button', { type: 'button', onclick: () => (p ? resume() : intro(0)) }, p ? T.resume : T.play)),
+    played ? week() : null);
+}
+
+function resume() {
+  const p = state.progress;
+  const round = p.results.length - 1;
+  if (round < 0) return intro(0);
+  if (p.results[round].length >= counts[round]) return round + 1 < counts.length ? intro(round + 1) : finish();
+  play(round, p.results[round].length);
+}
+
+/* ---------- round intro ---------- */
+function intro(round) {
+  const { family } = show.rounds[round], t = T.rounds[family];
+  screen('intro',
+    h('p.eyebrow', T.roundOf(round + 1, counts.length)),
+    h('h1.round-name', t.name),
+    h('div.presenter', bubble(t.grip, '.down'), h('div', { html: grip('smug', [0, 0.3]) })),
+    h('p.how', t.how),
+    h('button.main-button', { type: 'button', onclick: () => play(round, 0) }, T.start)).querySelector('.main-button').focus({ preventScroll: true });
+}
+
+/* ---------- one question ---------- */
+async function play(round, index) {
+  const { family, questions } = show.rounds[round], q = questions[index], t = T.rounds[family], game = ROUNDS[family];
+  const p = (state.progress ??= { date: show.date, results: [] });
+  p.results[round] ??= [];
+  const before = p.now?.round === round && p.now?.index === index ? p.now : { elapsed: 0, wrong: 0 };
+
+  const bar = h('i');
+  const timer = h('div.timer', { role: 'timer', 'aria-label': T.timeLeft }, bar);
+  const say = h('p.say', { role: 'status' });
+  const stamp = h('div.stamp', { 'aria-hidden': 'true' });
+  const goal = h('div.net');
+  const controls = h('div.controls');
+  const host = h('div.host', h('div.face', { html: grip('smug', [0.8, 0.3]) }), bubble(t.ask));
+  const react = h('section.react.idle', { 'aria-live': 'polite' }, h('div.face', { html: kik('determined', [-0.6, 0]) }));
+  const dots = questions.map((_, i) => h(`i.dot${i < index ? (p.results[round][i] > 0 ? '.good' : '.bad') : i === index ? '.now' : ''}`));
+  const points = h('span.points', T.points(tally(p.results, counts).total));
+  const main = screen('game',
+    h('header.bar', h('h1', t.name), h('span.dots', { 'aria-label': `${index + 1} / ${questions.length}`, role: 'img' }, dots), points),
+    timer, host, h('div.goal', goal, stamp), say, controls, react);
+  main.dataset.family = family;
+
+  // The clock stops while the tab is hidden.
+  let base = before.elapsed, since = null, frame = 0, lastSave = 0;
+  const elapsed = () => base + (since === null ? 0 : (performance.now() - since) / 1000);
+  const keep = () => { if (!ctx.over) { p.now = { round, index, elapsed: elapsed(), wrong: ctx.wrong }; save(state); } };
+  const pause = () => { base = elapsed(); since = null; cancelAnimationFrame(frame); };
+  const run = () => { if (!ctx.over && since === null && !document.hidden) { since = performance.now(); frame = requestAnimationFrame(tick); } };
+  const onVisible = () => { if (document.hidden) { pause(); keep(); } else run(); };
+
+  const ctx = {
+    goal, controls, byCode, search, elapsed, wrong: before.wrong, over: false,
+    say: (text) => { say.textContent = text; },
+    miss: () => {
+      ctx.wrong += 1;
+      goal.parentElement.classList.remove('shake');
+      void goal.offsetWidth; // restarts the animation
+      goal.parentElement.classList.add('shake');
+      keep();
+      return CONFIG[family].tries - ctx.wrong;
+    },
+    finish: ({ correct, speed = 0, note, late }) => {
+      if (ctx.over) return;
+      pause();
+      ctx.over = true;
+      stop();
+      const mark = questionScore({ correct, speed, wrong: ctx.wrong });
+      const was = tally(p.results, counts).total;
+      p.results[round][index] = mark;
+      delete p.now;
+      save(state);
+      const total = tally(p.results, counts).total;
+      points.textContent = T.points(total);
+      dots[index].className = `dot ${correct ? 'good' : 'bad'}`;
+      say.textContent = '';
+      main.classList.add('answered');
+      host.replaceChildren(h('div.face', { html: grip(correct ? 'panicked' : 'smug', [0.8, 0.3]) }), bubble(t.ask));
+      stamp.className = `stamp ${correct ? 'good' : 'bad'}`;
+      stamp.replaceChildren(h('div', { html: correct ? kik('cheer') : grip('smug') }), h('b', correct ? T.goal : T.saved));
+      const lines = correct ? T.kikGood : T.kikBad;
+      const lastQuestion = index + 1 === questions.length, lastRound = round + 1 === counts.length;
+      const next = h('button.main-button', {
+        type: 'button',
+        onclick: () => (!lastQuestion ? play(round, index + 1) : lastRound ? finish() : intro(round + 1)),
+      }, !lastQuestion ? T.next : lastRound ? T.toResults : T.nextRound);
+      react.className = `react ${correct ? 'good' : 'bad'}`;
+      react.replaceChildren(
+        h('div.face', { html: kik(correct ? (speed > 0.6 ? 'cheer' : 'happy') : 'shocked') }),
+        h('div.bubble',
+          h('strong', late ? T.timeUp : lines[(show.number + round * 3 + index) % lines.length]),
+          h('b.gain', `+${total - was}`),
+          h('span', note)),
+        next);
+      next.focus({ preventScroll: true });
+    },
+  };
+
+  const play_ = game.mount(ctx, q);
+  const tick = () => {
+    if (ctx.over) return;
+    const s = elapsed(), left = Math.max(0, 1 - s / game.limit);
+    bar.style.transform = `scaleX(${left})`;
+    timer.classList.toggle('low', left < 0.25);
+    play_.tick?.();
+    if (s - lastSave > 1) { lastSave = s; keep(); }
+    if (left <= 0) return play_.timeout();
+    frame = requestAnimationFrame(tick);
+  };
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    document.removeEventListener('visibilitychange', onVisible);
+    removeEventListener('pagehide', keep);
+  };
+  leave = () => { ctx.over = true; stop(); };
+  document.addEventListener('visibilitychange', onVisible);
+  addEventListener('pagehide', keep);
+  bar.style.transform = `scaleX(${Math.max(0, 1 - before.elapsed / game.limit)})`;
+  goal.classList.add('loading');
+  await picturesReady(goal);
+  goal.classList.remove('loading');
+  if (ctx.over) return;
+  // A keyboard that pops up by itself would hide half of a phone's screen: only focus with a mouse.
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) play_.focus?.focus({ preventScroll: true });
+  run();
+}
+
+/* ---------- end ---------- */
+function finish() {
+  const { results: marks } = state.progress;
+  const { rounds, total } = tally(marks, counts);
+  state = finishDay(state, show.date, {
+    score: total,
+    rounds: show.rounds.map((r, i) => ({ family: r.family, points: rounds[i], marks: marks[i].map((m) => +(m > 0)) })),
+  });
+  save(state);
+  results();
+}
+
+function results() {
+  const day = state.days[show.date], streak = streakOn(state, show.date);
+  const well = day.score >= 700, badly = day.score < 450;
+  const copied = h('p.copied', { role: 'status' });
+  const text = shareText(day, show.number, location.origin + location.pathname);
+  const clock = h('b.clock', { role: 'timer' });
+  const nextBox = h('div.next-show', h('span', T.nextShow), clock);
+  screen('results',
+    h('section.score-card',
+      h('p.eyebrow', `${T.showNumber(show.number)}, ${T.date(show.date)}`),
+      h('h1', T.fullTime),
+      h('div.scoreline',
+        h('div', { html: kik(well ? 'cheer' : badly ? 'shocked' : 'happy') }),
+        h('p.score', String(day.score), h('small', T.outOf)),
+        h('div', { html: grip(well ? 'panicked' : badly ? 'smug' : 'grumpy') })),
+      h('p.verdict', T.verdict(day.score)),
+      h('ul.rounds', day.rounds.map((r) => h('li',
+        h('span.label', T.rounds[r.family].name),
+        h('span.marks', { role: 'img', 'aria-label': T.marks(r.marks.filter(Boolean).length, r.marks.length) }, r.marks.map((m) => h('i', { html: m ? kik('happy') : grip('smug') }))),
+        h('span.pts', T.points(r.points))))),
+      h('button.main-button', {
+        type: 'button',
+        onclick: async () => {
+          const how = await share(text, T.shareTitle(show.number, day.score));
+          if (how === 'copied') copied.textContent = T.copied;
+          if (how === 'failed') {
+            const box = h('textarea.share-text', { readonly: true, rows: 7 });
+            box.value = text;
+            copied.replaceChildren(T.copyFailed, box);
+            box.select();
+          }
+        },
+      }, T.share),
+      copied),
+    h('section.after',
+      nextBox,
+      week(streak),
+      h('a.second-button', { href: CONFIG.youtube, target: '_blank', rel: 'noopener' }, T.subscribe)));
+
+  const beat = () => {
+    if (today() !== show.date) {
+      clearInterval(id);
+      nextBox.replaceChildren(h('span', T.newShowReady), h('button.main-button', { type: 'button', onclick: () => location.reload() }, T.playNew));
+      return;
+    }
+    const s = Math.floor(msToNextShow() / 1000);
+    clock.textContent = [s / 3600, (s / 60) % 60, s % 60].map((v) => String(Math.floor(v)).padStart(2, '0')).join(':');
+  };
+  const id = setInterval(beat, 1000);
+  leave = () => clearInterval(id);
+  beat();
+}
+
+function week(streak = streakOn(state, show.date)) {
+  const w = weekOf(state, show.date);
+  return h('div.week',
+    h('div.week-head', h('h2', T.week), h('b', T.weekTotal(w.total)), streak ? h('span.streak', T.streak(streak)) : null),
+    h('ol', w.days.map((d, i) => {
+      const fill = h('i');
+      fill.style.height = `${(d.score ?? 0) / 10}%`;
+      return h(`li${d.today ? '.today' : ''}`, h('span.val', d.score === null ? '' : String(d.score)), h('span.col', fill), h('span.day', T.weekdays[i]));
+    })),
+    h('p.note', T.weekNote));
+}
+
+/* ---------- phone keyboard: keep the flag, the box and the matches in view ---------- */
+const view = window.visualViewport;
+if (view) {
+  const fit = () => {
+    const typing = document.activeElement?.matches?.('.guess') && view.height < 560 && !matchMedia('(hover: hover) and (pointer: fine)').matches;
+    document.body.classList.toggle('typing', !!typing);
+    document.documentElement.style.setProperty('--view', `${view.height}px`);
+    document.documentElement.style.setProperty('--view-top', `${view.offsetTop}px`);
+  };
+  view.addEventListener('resize', fit);
+  view.addEventListener('scroll', fit);
+  document.addEventListener('focusin', fit);
+  document.addEventListener('focusout', () => setTimeout(fit, 50));
+}
+
+start();

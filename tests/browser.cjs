@@ -1,0 +1,169 @@
+// Plays whole shows in Chromium, on phones and on a computer.  node tests/browser.cjs [phone|small|computer]
+const { chromium, devices } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const root = path.join(__dirname, '..');
+const shots = path.join(__dirname, 'screens');
+fs.mkdirSync(shots, { recursive: true });
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2' };
+const server = http.createServer((q, r) => {
+  // served under a folder, like GitHub Pages does
+  const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/kikvsgrip-jeux/, '').replace(/\/$/, '/index.html'));
+  if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
+  r.writeHead(200, { 'content-type': TYPES[path.extname(f).slice(1)] ?? 'application/octet-stream' });
+  r.end(fs.readFileSync(f));
+});
+const PROFILES = {
+  phone: { ...devices['iPhone 13'], defaultBrowserType: undefined },
+  small: { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  computer: { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 },
+};
+const ok = (c, m) => { if (!c) throw new Error(m); };
+
+async function layout(page, label) {
+  const bad = await page.evaluate(() => {
+    const W = document.documentElement.clientWidth, out = [];
+    if (document.documentElement.scrollWidth > W) out.push(`page wider than the screen: ${document.documentElement.scrollWidth} > ${W}`);
+    for (const el of document.querySelectorAll('button,input,.bubble,h1,.flag,.slot,.matches li')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && (r.left < -1 || r.right > W + 1)) out.push(`${el.className || el.tagName} sticks out`);
+      if (el.scrollWidth > el.clientWidth + 2 && el.tagName !== 'INPUT' && el.clientWidth) out.push(`${el.className || el.tagName} text is cut: ${el.textContent}`);
+      if (el.matches('button:not(.gap),input,.matches li') && r.height && r.height < 44) out.push(`${el.className} too small to tap: ${r.height}`);
+    }
+    return out;
+  });
+  ok(!bad.length, `${label}: ${bad.join(' | ')}`);
+}
+// The main thing to press has to be visible without scrolling.
+async function visible(page, selector, label) {
+  const r = await page.evaluate((s) => {
+    const els = [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+    return { bottom: Math.max(...els.map((x) => x.bottom)), h: innerHeight, n: els.length };
+  }, selector);
+  ok(r.n && r.bottom <= r.h + 1, `${label}: ${selector} below the fold (${Math.round(r.bottom)} > ${r.h})`);
+}
+
+(async () => {
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://localhost:${server.address().port}/kikvsgrip-jeux/`;
+  const { buildShow } = await import(path.join(root, 'js/show.js'));
+  const { countries } = JSON.parse(fs.readFileSync(path.join(root, 'data/countries.json')));
+  const excluded = JSON.parse(fs.readFileSync(path.join(root, 'data/excluded.json')));
+  const by = Object.fromEntries(countries.map((c) => [c.code, c]));
+  const names = excluded.names.map((n) => new RegExp(`\\b${n}\\b`, 'i'));
+  // two days that together contain the four games
+  const all = [...Array(30).keys()].map((i) => new Date(Date.UTC(2026, 11, 23 + i)).toISOString().slice(0, 10));
+  const without = (f) => all.find((d) => !buildShow(d, countries, excluded).rounds.some((r) => r.family === f));
+  const days = [without('bigger'), without('reveal')];
+  const browser = await chromium.launch();
+  const wanted = process.argv[2] ? [process.argv[2]] : Object.keys(PROFILES);
+
+  await Promise.all(wanted.map(async (name) => {
+    const context = await browser.newContext({ ...PROFILES[name], permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) errors.push('outside request: ' + r.url()); });
+    const snap = (n) => page.screenshot({ path: path.join(shots, `${name}-${n}.png`) });
+    const touch = name !== 'computer';
+    const press = (l) => (touch ? l.tap() : l.click());
+
+    for (const [d, date] of days.entries()) {
+      const perfect = d === 0;
+      const show = buildShow(date, countries, excluded);
+      await page.goto(`${base}?date=${date}`);
+      await page.waitForSelector('.home');
+      await page.evaluate(() => document.fonts.ready);
+      await layout(page, 'home'); await visible(page, '.main-button', 'home'); await snap(`${d}-home`);
+      await press(page.locator('.main-button'));
+      for (const [r, round] of show.rounds.entries()) {
+        const f = round.family;
+        await page.waitForSelector('.intro');
+        await layout(page, 'intro ' + f); await visible(page, '.main-button', 'intro ' + f); await snap(`${d}-${f}-intro`);
+        await press(page.locator('.intro .main-button'));
+        for (const [i, q] of round.questions.entries()) {
+          await page.waitForSelector(`.game[data-family=${f}] .net:not(.loading)`);
+          const miss = !perfect && i === 1; // on the second day, the second question of each round is missed
+          await layout(page, `${f} ${i}`);
+          await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel' }[f], `${f} ${i}`);
+          if (i === 0) await snap(`${d}-${f}-play`);
+          if (f === 'reveal') {
+            const box = page.locator('.guess');
+            if (i === 0) {
+              // wrong guess first, then the right one
+              await box.fill(q.code === 'fr' ? 'ital' : 'franc'); await press(page.locator('.matches li').first());
+              ok(/tries left/.test(await page.locator('.say').textContent()), 'no wrong guess message');
+              await page.waitForTimeout(2500);
+              if (touch) { // same page with a keyboard covering the bottom
+                const size = page.viewportSize();
+                await box.tap(); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.52) });
+                await box.pressSequentially('un'); await page.waitForTimeout(150);
+                ok(await page.evaluate(() => document.body.classList.contains('typing')), 'typing mode off');
+                await layout(page, 'typing'); await visible(page, '.guess,.matches li,.hidden-flag', 'typing'); await snap(`${d}-reveal-typing`);
+                await page.setViewportSize(size);
+              } else { await box.fill('un'); await snap(`${d}-reveal-typing`); }
+            }
+            await box.fill(by[q.code].name);
+            if (touch) await press(page.locator('.matches li').first()); else await box.press('Enter');
+          } else if (f === 'equation') {
+            await press(page.locator('.choice').nth(q.choices.findIndex((c) => (c === q.answer) !== miss)));
+          } else if (f === 'bigger') {
+            await press(page.locator('.duel').nth(q.codes.findIndex((c) => (c === q.answer) !== miss)));
+          } else {
+            const word = by[q.code].name.toUpperCase(), need = q.missing.map((k) => word[k]);
+            const put = async (l) => { if (touch || i) await press(page.locator('.tile:not(:disabled)').filter({ hasText: new RegExp(`^${l}$`) }).first()); else await page.keyboard.press(l); };
+            if (miss) {
+              const decoy = q.bank.find((l) => !need.includes(l));
+              for (let t = 0; t < 3; t++) {
+                await put(decoy);
+                for (const l of need.slice(1)) await put(l).catch(() => {});
+                await page.waitForTimeout(750);
+                if (await page.locator('.answered').count()) break;
+                // right letters stay in place after a miss: only the gap has to be filled again
+                need.length = 1;
+              }
+            } else for (const l of need) await put(l);
+          }
+          await page.waitForSelector('.game.answered');
+          const good = await page.locator('.react.good').count();
+          ok(!!good === !miss, `${f} ${i}: wrong verdict`);
+          if (i < 2) await page.waitForTimeout(i === 0 && r === 0 ? 300 : 1350);
+          await layout(page, `${f} ${i} answered`); await visible(page, '.react .main-button', `${f} ${i} answered`);
+          if (i < 2) await snap(`${d}-${f}-${good ? 'good' : 'bad'}`);
+          const text = await page.evaluate(() => document.body.innerText);
+          ok(!names.some((n) => n.test(text)), 'excluded name on screen');
+          if (r === 1 && i === 0) { // leaving in the middle must not lose or replay anything
+            const before = await page.locator('.points').textContent();
+            await page.reload(); await page.waitForSelector('.home');
+            await press(page.locator('.main-button')); await page.waitForSelector('.game');
+            ok((await page.locator('.points').textContent()) === before, 'points lost after reload');
+            ok((await page.locator('.dot.good').count()) === 1, 'question replayed after reload');
+          } else if (touch) await press(page.locator('.react .main-button')); else await page.keyboard.press('Enter');
+        }
+      }
+      await page.waitForSelector('.results');
+      const total = parseInt(await page.locator('.score').textContent(), 10);
+      const sum = (await page.locator('.pts').allTextContents()).reduce((a, t) => a + parseInt(t, 10), 0);
+      ok(total === sum && total > (perfect ? 850 : 400) && total <= 1000, `score ${total}, rounds ${sum}`);
+      await layout(page, 'results'); await page.waitForTimeout(100);
+      await page.screenshot({ path: path.join(shots, `${name}-${d}-results.png`), fullPage: true });
+      ok((await page.locator('.second-button').getAttribute('href')) === 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1', 'YouTube link');
+      if (!touch) {
+        await page.locator('.score-card .main-button').click();
+        await page.waitForSelector('.copied:not(:empty)');
+        const t = await page.evaluate(() => navigator.clipboard.readText());
+        ok(t.includes(`${total}/1000`) && t.includes('⚽') && t.includes(base), 'shared text: ' + t);
+        if (d) console.log(t);
+      }
+      await page.reload(); await page.waitForSelector('.results'); // no second try the same day
+      console.log(`${name}: ${date} (${show.rounds.map((x) => x.family).join(', ')}) score ${total}`);
+    }
+    ok(!errors.length, `${name}: ${errors.join('\n')}`);
+    await context.close();
+  }));
+  await browser.close();
+  server.close();
+  console.log('All good.');
+})().catch((e) => { console.error(e); process.exit(1); });
