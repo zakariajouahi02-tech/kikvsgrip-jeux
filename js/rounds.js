@@ -12,13 +12,15 @@ export const ROUNDS = {
       const C = CONFIG.reveal, all = q.tiles.length, name = (c) => ctx.byCode[c].name;
       const covers = q.tiles.map(() => h('i.cover'));
       const mystery = flag(q.code, T.mysteryFlag);
-      ctx.goal.append(h('div.hidden-flag', mystery, h('div.covers', covers)));
+      const big = h('b.mystery', { 'aria-hidden': 'true' }, '?');
+      ctx.goal.append(h('div.hidden-flag', mystery, h('div.covers', covers), big));
       const guessed = new Set();
       const open = () => Math.min(all, Math.floor(ctx.elapsed() / C.secondsPerTile) + ctx.wrong * C.wrongGuessTiles);
-      const paint = () => { const k = open(); q.tiles.forEach((t, i) => covers[t].classList.toggle('open', i < k)); };
+      const paint = () => { const k = open(); big.classList.toggle('gone', k > 0); q.tiles.forEach((t, i) => covers[t].classList.toggle('open', i < k)); };
 
       const done = (result) => {
         covers.forEach((c) => c.classList.add('open'));
+        big.classList.add('gone');
         mystery.alt = T.flagOf(name(q.code));
         input.blur();
         ctx.finish({ ...result, note: T.itsCountry(name(q.code)) });

@@ -88,7 +88,7 @@ async function visible(page, selector, label) {
           const miss = !perfect && i === 1; // on the second day, the second question of each round is missed
           await layout(page, `${f} ${i}`);
           await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel' }[f], `${f} ${i}`);
-          if (i === 0) await snap(`${d}-${f}-play`);
+          if (i === 0) { await page.waitForTimeout(250); await snap(`${d}-${f}-play`); } // once faded in
           if (f === 'reveal') {
             const box = page.locator('.guess');
             if (i === 0) {
