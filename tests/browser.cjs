@@ -25,7 +25,7 @@ async function layout(page, label) {
   const bad = await page.evaluate(() => {
     const W = document.documentElement.clientWidth, out = [];
     if (document.documentElement.scrollWidth > W) out.push(`page wider than the screen: ${document.documentElement.scrollWidth} > ${W}`);
-    for (const el of document.querySelectorAll('button,input,.bubble,h1,.flag,.slot,.matches li')) {
+    for (const el of document.querySelectorAll('button,input,.bubble,h1,.flag,.slot,.matches li,.clubs li,.player-name')) {
       const r = el.getBoundingClientRect();
       if (r.width && (r.left < -1 || r.right > W + 1)) out.push(`${el.className || el.tagName} sticks out`);
       if (el.scrollWidth > el.clientWidth + 2 && el.tagName !== 'INPUT' && el.clientWidth) out.push(`${el.className || el.tagName} text is cut: ${el.textContent}`);
@@ -50,12 +50,14 @@ async function visible(page, selector, label) {
   const { buildShow } = await import(path.join(root, 'js/show.js'));
   const { countries } = JSON.parse(fs.readFileSync(path.join(root, 'data/countries.json')));
   const excluded = JSON.parse(fs.readFileSync(path.join(root, 'data/excluded.json')));
+  const football = JSON.parse(fs.readFileSync(path.join(root, 'data/players.json')));
   const by = Object.fromEntries(countries.map((c) => [c.code, c]));
   const names = excluded.names.map((n) => new RegExp(`\\b${n}\\b`, 'i'));
-  // two days that together contain the four games
+  // two days that together contain the five games
   const all = [...Array(30).keys()].map((i) => new Date(Date.UTC(2026, 11, 23 + i)).toISOString().slice(0, 10));
-  const without = (f) => all.find((d) => !buildShow(d, countries, excluded).rounds.some((r) => r.family === f));
-  const days = [without('bigger'), without('reveal')];
+  const games = Object.fromEntries(all.map((d) => [d, buildShow(d, countries, excluded, football).rounds.map((r) => r.family)]));
+  const first = all.find((d) => games[d].includes('player') && games[d].includes('reveal'));
+  const days = [first, all.find((d) => new Set([...games[first], ...games[d]]).size === 5)];
   const browser = await chromium.launch();
   const wanted = process.argv[2] ? [process.argv[2]] : Object.keys(PROFILES);
 
@@ -72,7 +74,7 @@ async function visible(page, selector, label) {
 
     for (const [d, date] of days.entries()) {
       const perfect = d === 0;
-      const show = buildShow(date, countries, excluded);
+      const show = buildShow(date, countries, excluded, football);
       await page.goto(`${base}?date=${date}`);
       await page.waitForSelector('.home');
       await page.evaluate(() => document.fonts.ready);
@@ -87,9 +89,30 @@ async function visible(page, selector, label) {
           await page.waitForSelector(`.game[data-family=${f}] .net:not(.loading)`);
           const miss = !perfect && i === 1; // on the second day, the second question of each round is missed
           await layout(page, `${f} ${i}`);
-          await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel' }[f], `${f} ${i}`);
+          await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel', player: '.guess' }[f], `${f} ${i}`);
           if (i === 0) { await page.waitForTimeout(250); await snap(`${d}-${f}-play`); } // once faded in
-          if (f === 'reveal') {
+          if (f === 'player') {
+            const box = page.locator('.guess'), p = football.players.find((x) => x.id === q.id);
+            const wrong = football.players.filter((x) => x.id !== q.id && x.level === 1).slice(0, 3);
+            ok(!(await page.locator('.player-card').innerText()).includes(p.name), 'player name given away');
+            const type = async (name) => { await box.fill(name); if (touch) await press(page.locator('.matches li').first()); else await box.press('Enter'); };
+            if (miss) for (const w of wrong) await type(w.name);
+            else {
+              if (i === 0) {
+                await type(wrong[0].name);
+                ok(/tries left/.test(await page.locator('.say').textContent()), 'no wrong guess message');
+                ok((await page.locator('.clubs li.open').count()) > 1 || p.clubs.length < 2, 'a wrong guess opens the next clue');
+                if (touch) { // with the keyboard open
+                  const size = page.viewportSize();
+                  await box.tap(); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.52) });
+                  await box.pressSequentially('ma'); await page.waitForTimeout(150);
+                  await layout(page, 'typing a player'); await visible(page, '.guess,.matches li,.player-card', 'typing a player'); await snap(`${d}-player-typing`);
+                  await page.setViewportSize(size);
+                } else { await box.fill('ma'); await snap(`${d}-player-typing`); }
+              }
+              await type(p.name);
+            }
+          } else if (f === 'reveal') {
             const box = page.locator('.guess');
             if (i === 0) {
               // wrong guess first, then the right one

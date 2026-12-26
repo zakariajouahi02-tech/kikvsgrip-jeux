@@ -1,5 +1,5 @@
 // Spoiler-free result: a ball for each goal, a glove for each save.
-const ICON = { reveal: '🏁', equation: '🔢', letters: '🔤', bigger: '🗺️' };
+const ICON = { reveal: '🏁', equation: '🔢', letters: '🔤', bigger: '🗺️', player: '👤' };
 
 export function shareText(day, number, url) {
   return [

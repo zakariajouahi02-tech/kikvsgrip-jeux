@@ -13,10 +13,12 @@ const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const { countries } = JSON.parse(read('data/countries.json'));
 const excluded = JSON.parse(read('data/excluded.json'));
+const football = JSON.parse(read('data/players.json'));
+const player = Object.fromEntries(football.players.map((p) => [p.id, p]));
 const by = Object.fromEntries(countries.map((c) => [c.code, c]));
 const DAYS = 3653; // ten years of shows
 const dates = [...Array(DAYS).keys()].map((i) => utcDate(Date.parse(CONFIG.firstShow) + i * 86400000));
-const shows = dates.map((d) => buildShow(d, countries, excluded));
+const shows = dates.map((d) => buildShow(d, countries, excluded, football));
 const all = (family) => shows.flatMap((s) => s.rounds.filter((r) => r.family === family).flatMap((r) => r.questions));
 
 test('no excluded country in ten years of shows, in the data, the flags or the texts', () => {
@@ -27,7 +29,8 @@ test('no excluded country in ten years of shows, in the data, the flags or the t
   });
   assertClean(countries, excluded, 'countries.json');
   const files = readdirSync(new URL('assets/flags', root)).filter((f) => f.endsWith('.svg')).map((f) => f.replace('.svg', ''));
-  assert.deepEqual(files.sort(), countries.map((c) => c.code).sort());
+  assert.deepEqual(files.sort(), [...countries.map((c) => c.code), ...Object.keys(football.nations)].sort());
+  assertClean({ players: football.players, nations: football.nations }, excluded, 'players.json');
   for (const f of ['index.html', 'js/text.js', 'js/share.js', 'js/rounds.js', 'js/main.js']) assertClean(read(f), excluded, f);
 });
 
@@ -38,17 +41,17 @@ test('the guard refuses an excluded country by code or by name', () => {
   assertClean(['Indochinax', 'fr', 'Niger'], excluded);
   // A bad entry slipped into the data stops the show from being built.
   const poisoned = countries.map((c) => (c.level === 1 ? { ...c, name: 'Cuba' } : c));
-  assert.throws(() => buildShow('2026-12-23', poisoned, excluded), /Excluded/);
+  assert.throws(() => buildShow('2026-12-23', poisoned, excluded, football), /Excluded/);
 });
 
 test('same date, same show; other date, other show', () => {
-  assert.deepEqual(buildShow('2027-03-01', countries, excluded), buildShow('2027-03-01', [...countries].reverse(), excluded));
+  assert.deepEqual(buildShow('2027-03-01', countries, excluded, football), buildShow('2027-03-01', [...countries].reverse(), excluded, { ...football, players: [...football.players].reverse() }));
   assert.notDeepEqual(shows[0].rounds, shows[1].rounds);
   assert.equal(shows[0].number, 1);
   assert.equal(msToNextShow(Date.parse('2026-12-23T23:59:59Z')), 1000);
 });
 
-test('three different families a day, all four come up evenly', () => {
+test('three different families a day, all five come up evenly', () => {
   const seen = {};
   shows.forEach((s) => {
     const f = s.rounds.map((r) => r.family);
@@ -56,7 +59,7 @@ test('three different families a day, all four come up evenly', () => {
     f.forEach((x) => { seen[x] = (seen[x] ?? 0) + 1; });
     s.rounds.forEach((r) => assert.equal(r.questions.length, CONFIG[r.family].questions));
   });
-  FAMILIES.forEach((f) => assert.ok(Math.abs(seen[f] / DAYS - 0.75) < 0.05, `${f}: ${seen[f]}`));
+  FAMILIES.forEach((f) => assert.ok(Math.abs(seen[f] / DAYS - CONFIG.roundsPerShow / FAMILIES.length) < 0.05, `${f}: ${seen[f]}`));
 });
 
 test('a flag to recognise is never shown with its name in the same show', () => {
@@ -102,6 +105,40 @@ test('missing letters: the bank can always complete the name', () => {
     q.missing.forEach((k) => { const i = bank.indexOf(word[k]); assert.ok(i >= 0); bank.splice(i, 1); });
     assert.ok(q.missing.length >= 2 && q.missing.length <= 5);
   });
+});
+
+test('guess the player: complete data, both levels, and no player twice within 10 days', () => {
+  football.players.forEach((p) => {
+    assert.ok(by[p.nation] || football.nations[p.nation], p.name);
+    assert.ok(p.clubs.length >= 1 && p.clubs.length <= 5 && new Set(p.clubs).size === p.clubs.length, p.name);
+    assert.ok(['Goalkeeper', 'Defender', 'Midfielder', 'Forward'].includes(p.position), p.name);
+    assert.match(p.wikidata, /^Q\d+$/);
+  });
+  // the same clues never lead to two players
+  const clues = football.players.map((p) => [p.nation, p.position, p.clubs, p.name.split(/[ -]/).map((w) => w[0])].join());
+  assert.equal(new Set(clues).size, clues.length);
+  let close = 0;
+  shows.forEach((s, i) => {
+    const mine = s.rounds.find((r) => r.family === 'player')?.questions.map((q) => q.id) ?? [];
+    assert.equal(new Set(mine).size, mine.length);
+    const old = shows.slice(Math.max(0, i - 10), i).flatMap((o) => o.rounds.find((r) => r.family === 'player')?.questions.map((q) => q.id) ?? []);
+    if (mine.some((c) => old.includes(c))) close++;
+  });
+  assert.ok(close / DAYS < 0.15, `repeats within 10 days: ${close}`);
+});
+
+test('an excluded country cannot come in through a player', () => {
+  const day = shows.find((s) => s.rounds.some((r) => r.family === 'player'));
+  const bad = (change) => ({ ...football, players: football.players.map((p) => ({ ...p, ...change })) });
+  assert.throws(() => buildShow(day.date, countries, excluded, bad({ nation: 'tr' })), /Unknown country|Excluded/);
+  assert.throws(() => buildShow(day.date, countries, excluded, bad({ clubs: ['Dynamo Cuba'] })), /Excluded/);
+});
+
+test('player search: names, nicknames, letters without accents', () => {
+  const find = searcher(football.players.map((p) => ({ ...p, code: p.id })));
+  const first = { messi: 'Lionel Messi', cr7: 'Cristiano Ronaldo', mbappe: 'Kylian Mbappé', odegaard: 'Martin Ødegaard', bono: 'Yassine Bounou', chicharito: 'Javier Hernández', kaka: 'Kaká', son: 'Son Heung-min', modric: 'Luka Modrić', suarez: 'Luis Suárez' };
+  for (const [q, name] of Object.entries(first)) assert.equal(find(q)[0]?.name, name, q);
+  football.players.forEach((p) => assert.equal(find(p.name)[0].code, p.id));
 });
 
 test('bigger country: both sources agree on the winner by at least 30 %', () => {
@@ -155,6 +192,7 @@ test('shared text gives no answer away', () => {
   const day = { score: 742, rounds: shows[0].rounds.map((r) => ({ family: r.family, marks: r.questions.map((_, i) => i % 2) })) };
   const text = shareText(day, 1, 'https://example.com/');
   countries.forEach((c) => assert.ok(!text.toLowerCase().includes(c.name.toLowerCase()), c.name));
+  football.players.forEach((p) => assert.ok(!text.includes(p.name), p.name));
   assert.match(text, /742\/1000/);
 });
 

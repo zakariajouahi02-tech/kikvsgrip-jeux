@@ -1,6 +1,6 @@
 # Kik vs Grip : le show de drapeaux du jour
 
-Jeu web gratuit : 3 manches de drapeaux par jour, les mêmes pour tout le monde (date UTC). Le plan complet est dans `BRIEF.md`.
+Jeu web gratuit : 3 manches par jour, les mêmes pour tout le monde (date UTC). Le plan complet est dans `BRIEF.md`.
 
 Site statique, sans compilation : `npm start`, puis http://localhost:8080. En local seulement, `?date=2027-01-05` joue un autre jour.
 
@@ -9,7 +9,8 @@ Site statique, sans compilation : `npm start`, puis http://localhost:8080. En lo
 | Tous les textes (à traduire plus tard) | `js/text.js` |
 | Réglages : durées, essais, points | `js/config.js` |
 | Tirage du show du jour | `js/show.js` |
-| Les 4 jeux | `js/rounds.js` |
+| Les 5 jeux | `js/rounds.js` |
+| Joueurs de « Guess the player » | `tools/players.txt` (la liste), `data/players.json` (créé par `tools/build_players.py`, qui vérifie chaque club dans 2 sources) |
 | Kik et Grip en SVG | `js/characters.js` |
 | Pays exclus et leur vérification | `data/excluded.json`, `js/guard.js` |
 | Données des pays, avec les 2 sources | `data/countries.json` (créé par `tools/build_countries.py`) |

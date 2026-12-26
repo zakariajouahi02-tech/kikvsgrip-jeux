@@ -118,6 +118,22 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
 .mystery.gone { opacity: 0; transform: scale(1.5); }
 .cover.open { transform: scale(0); opacity: 0; }
 
+.player-card {
+  width: min(100%, 400px); display: grid; grid-template: auto auto / 42% 1fr; gap: 10px 14px; align-items: center; padding: 12px; color: #fff;
+  background: var(--navy); border: 7px solid var(--ink); border-radius: 18px; box-shadow: 0 0 0 4px #fff, 0 9px 0 2px rgb(8 40 110 / .45);
+}
+.player-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 34px; }
+.player-name { font: 400 25px/1 var(--title); color: var(--yellow); padding-top: .16em; }
+.position { flex: none; background: var(--lime); color: var(--ink); font-weight: 800; font-size: 16px; line-height: 1; padding: 6px 9px; border-radius: 8px; }
+.nation { position: relative; overflow: hidden; border-radius: 10px; }
+.nation .flag { border-radius: 10px; }
+.nation .cover { position: absolute; inset: 0; background: #35426b; border: 3px solid var(--ink); border-radius: 10px; font-size: 54px; color: var(--yellow); }
+.nation.open .cover { transform: scale(0); opacity: 0; }
+.clubs h2 { font: 800 15px/1 'Barlow SC', Arial, sans-serif; color: #b9c6e6; margin-bottom: 6px; }
+.clubs ol { display: grid; gap: 4px; }
+.clubs li { min-height: 25px; padding: 3px 8px; border-radius: 6px; background: #35426b; color: #8494c4; font-weight: 800; font-size: 16px; line-height: 19px; transition: background .25s; }
+.clubs li.open { background: #fff; color: var(--ink); }
+
 .sum { width: 100%; display: flex; align-items: flex-start; justify-content: center; gap: 7px; }
 .terms { flex: 0 1 auto; min-width: 0; display: flex; align-items: flex-start; justify-content: center; gap: 7px; }
 .equals { display: flex; align-items: center; gap: 7px; }
@@ -230,11 +246,17 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
 .typing .host, .typing .bar { display: none; }
 .typing .net { padding: 6px; } 
 .typing .hidden-flag { width: min(70%, calc((var(--view) - 222px) * 1.333), 340px); min-width: 120px; }
+.typing .player-card { padding: 4px 8px 6px; gap: 4px 10px; border-width: 4px; grid-template-columns: 30% 1fr; }
+.typing .player-head { min-height: 24px; } .typing .player-name { font-size: 19px; } .typing .position { font-size: 14px; padding: 4px 7px; }
+.typing .clubs h2 { display: none; } .typing .clubs ol { gap: 2px; } .typing .clubs li { min-height: 16px; padding: 0 7px; font-size: 14px; line-height: 16px; }
 .typing .say:empty { display: none; }
 .typing .guess { height: 50px; }
 .typing .matches { grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .typing .matches li { min-height: 44px; padding: 4px 10px; font-size: 17px; line-height: 1.05; display: flex; align-items: center; }
 .typing .matches li.none { grid-column: 1 / -1; }
+/* narrow phones: long round names */
+.points { white-space: nowrap; flex: none; }
+@media (max-width: 380px) { .bar h1 { font-size: 18px; } .bar { gap: 8px; padding-inline: 10px; } }
 /* short phones */
 @media (max-width: 899px) and (max-height: 700px) {
   .host svg { height: 70px; } .react .face svg { height: 78px; } .choice { min-height: 62px; } .tile { min-height: 54px; }
@@ -259,6 +281,7 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
   .react { grid-column: 3; grid-row: 3 / 6; display: flex; flex-direction: column; align-items: center; gap: 20px; }
   .react .face svg { height: 220px; } .react .face { order: 2; } .react .bubble { order: 1; width: 100%; font-size: 21px; } .react .main-button { order: 3; }
   .react .bubble::after { left: 50%; top: auto; bottom: -11px; transform: translateX(-50%) rotate(-45deg); }
+  .player-card { width: min(100%, 470px); } .clubs li { font-size: 18px; min-height: 28px; line-height: 22px; } .player-name { font-size: 30px; }
   .hidden-flag { width: min(100%, 440px, 48vh); } .term { flex-basis: 170px; } .op { font-size: 42px; } .sum .op:not(.unknown) { padding-top: 42px; } .equals .op.unknown { margin-top: 34px; font-size: 38px; }
   .sum.long .equals .op { padding-top: 0; margin-top: 0; } .sum.long .equals .op.unknown { padding: 9px 12px; }
   .choices { grid-template-columns: repeat(4, 1fr); } .bank { grid-template-columns: repeat(8, 1fr); }

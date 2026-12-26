@@ -1,0 +1,96 @@
+# The players of "Guess the player". One line each:
+# Wikipedia page | name in the game | flag | position (G, D, M, F) | level (1 = known by everyone) | clubs shown | other names for the search
+# Then run:  python3 tools/build_players.py   (it refuses a line that Wikipedia and Wikidata do not both confirm)
+Lionel Messi | Lionel Messi | ar | F | 1 | Barcelona; Paris Saint-Germain; Inter Miami | Leo Messi
+Cristiano Ronaldo | Cristiano Ronaldo | pt | F | 1 | Sporting CP; Manchester United; Real Madrid; Juventus; Al Nassr | CR7
+Neymar | Neymar | br | F | 1 | Santos; Barcelona; Paris Saint-Germain; Al Hilal | Neymar Jr
+Kylian Mbappé | Kylian Mbappé | fr | F | 1 | Monaco; Paris Saint-Germain; Real Madrid
+Erling Haaland | Erling Haaland | no | F | 1 | Molde; Red Bull Salzburg; Borussia Dortmund; Manchester City
+Mohamed Salah | Mohamed Salah | eg | F | 1 | Basel; Chelsea; Fiorentina; Roma; Liverpool | Mo Salah
+Sadio Mané | Sadio Mané | sn | F | 1 | Metz; Red Bull Salzburg; Southampton; Liverpool; Bayern Munich
+Son Heung-min | Son Heung-min | kr | F | 1 | Hamburger SV; Bayer Leverkusen; Tottenham Hotspur; Los Angeles FC | Heung-min Son,Sonny
+Harry Kane | Harry Kane | gb-eng | F | 1 | Leyton Orient; Leicester City; Tottenham Hotspur; Bayern Munich
+Luka Modrić | Luka Modrić | hr | M | 1 | Dinamo Zagreb; Tottenham Hotspur; Real Madrid; AC Milan
+Robert Lewandowski | Robert Lewandowski | pl | F | 1 | Lech Poznań; Borussia Dortmund; Bayern Munich; Barcelona
+Kevin De Bruyne | Kevin De Bruyne | be | M | 1 | Genk; Werder Bremen; VfL Wolfsburg; Manchester City; Napoli | KDB
+Zinedine Zidane | Zinedine Zidane | fr | M | 1 | Cannes; Bordeaux; Juventus; Real Madrid | Zizou
+Thierry Henry | Thierry Henry | fr | F | 1 | Monaco; Juventus; Arsenal; Barcelona; New York Red Bulls
+Ronaldinho | Ronaldinho | br | F | 1 | Grêmio; Paris Saint-Germain; Barcelona; AC Milan; Flamengo
+Ronaldo (Brazilian footballer) | Ronaldo Nazário | br | F | 1 | Cruzeiro; PSV Eindhoven; Barcelona; Inter Milan; Real Madrid | R9
+Kaká | Kaká | br | M | 1 | São Paulo; AC Milan; Real Madrid; Orlando City | Kaka
+Pelé | Pelé | br | F | 1 | Santos; New York Cosmos | Pele
+Diego Maradona | Diego Maradona | ar | M | 1 | Argentinos Juniors; Boca Juniors; Barcelona; Napoli; Sevilla
+Johan Cruyff | Johan Cruyff | nl | F | 2 | Ajax; Barcelona; Los Angeles Aztecs; Feyenoord | Johan Cruijff
+Franz Beckenbauer | Franz Beckenbauer | de | D | 2 | Bayern Munich; New York Cosmos; Hamburger SV
+Andrés Iniesta | Andrés Iniesta | es | M | 1 | Barcelona; Vissel Kobe; Emirates Club
+Xavi Hernández | Xavi | es | M | 1 | Barcelona; Al Sadd | Xavi Hernandez
+Sergio Ramos | Sergio Ramos | es | D | 1 | Sevilla; Real Madrid; Paris Saint-Germain; Monterrey
+Iker Casillas | Iker Casillas | es | G | 1 | Real Madrid; Porto
+Fernando Torres | Fernando Torres | es | F | 1 | Atlético Madrid; Liverpool; Chelsea; AC Milan; Sagan Tosu
+David Villa | David Villa | es | F | 2 | Zaragoza; Valencia; Barcelona; Atlético Madrid; New York City FC
+Gianluigi Buffon | Gianluigi Buffon | it | G | 1 | Parma; Juventus; Paris Saint-Germain
+Andrea Pirlo | Andrea Pirlo | it | M | 2 | Brescia; Inter Milan; AC Milan; Juventus; New York City FC
+Paolo Maldini | Paolo Maldini | it | D | 2 | AC Milan
+Francesco Totti | Francesco Totti | it | F | 2 | Roma
+Alessandro Del Piero | Alessandro Del Piero | it | F | 2 | Padova; Juventus; Sydney FC; Delhi Dynamos
+Zlatan Ibrahimović | Zlatan Ibrahimović | se | F | 1 | Malmö FF; Ajax; Inter Milan; Paris Saint-Germain; LA Galaxy | Ibra
+Toni Kroos | Toni Kroos | de | M | 1 | Bayern Munich; Bayer Leverkusen; Real Madrid
+Manuel Neuer | Manuel Neuer | de | G | 1 | Schalke 04; Bayern Munich
+Thomas Müller | Thomas Müller | de | F | 1 | Bayern Munich; Vancouver Whitecaps
+Miroslav Klose | Miroslav Klose | de | F | 2 | 1. FC Kaiserslautern; Werder Bremen; Bayern Munich; Lazio
+Antoine Griezmann | Antoine Griezmann | fr | F | 1 | Real Sociedad; Atlético Madrid; Barcelona
+Vinícius Júnior | Vinícius Júnior | br | F | 1 | Flamengo; Real Madrid | Vini Jr
+Rodri (footballer, born 1996) | Rodri | es | M | 2 | Villarreal; Atlético Madrid; Manchester City | Rodrigo Hernandez
+Pedri | Pedri | es | M | 1 | Las Palmas; Barcelona
+Lamine Yamal | Lamine Yamal | es | F | 1 | Barcelona | Yamal
+Jude Bellingham | Jude Bellingham | gb-eng | M | 1 | Birmingham City; Borussia Dortmund; Real Madrid
+Bukayo Saka | Bukayo Saka | gb-eng | F | 1 | Arsenal
+David Beckham | David Beckham | gb-eng | M | 1 | Manchester United; Real Madrid; LA Galaxy; AC Milan; Paris Saint-Germain
+Wayne Rooney | Wayne Rooney | gb-eng | F | 1 | Everton; Manchester United; D.C. United; Derby County | Wazza
+Gareth Bale | Gareth Bale | gb-wls | F | 1 | Southampton; Tottenham Hotspur; Real Madrid; Los Angeles FC
+Luis Suárez (footballer, born 1987) | Luis Suárez | uy | F | 1 | Groningen; Ajax; Liverpool; Barcelona; Inter Miami
+Edinson Cavani | Edinson Cavani | uy | F | 2 | Palermo; Napoli; Paris Saint-Germain; Manchester United; Boca Juniors
+Diego Forlán | Diego Forlán | uy | F | 2 | Independiente; Manchester United; Villarreal; Atlético Madrid; Inter Milan
+James Rodríguez | James Rodríguez | co | M | 1 | Porto; Monaco; Real Madrid; Bayern Munich; Everton
+Keylor Navas | Keylor Navas | cr | G | 2 | Saprissa; Levante; Real Madrid; Paris Saint-Germain; Nottingham Forest
+Javier Hernández (footballer, born 1988) | Javier Hernández | mx | F | 2 | Guadalajara; Manchester United; Real Madrid; Bayer Leverkusen; LA Galaxy | Chicharito
+Guillermo Ochoa | Guillermo Ochoa | mx | G | 2 | América; Ajaccio; Málaga; Standard Liège; Salernitana | Memo Ochoa
+Hugo Sánchez | Hugo Sánchez | mx | F | 2 | UNAM; Atlético Madrid; Real Madrid
+Christian Pulisic | Christian Pulisic | us | F | 1 | Borussia Dortmund; Chelsea; AC Milan
+Landon Donovan | Landon Donovan | us | F | 2 | San Jose Earthquakes; Bayer Leverkusen; LA Galaxy; Everton
+Alphonso Davies | Alphonso Davies | ca | D | 1 | Vancouver Whitecaps; Bayern Munich
+Jonathan David | Jonathan David | ca | F | 2 | Gent; Lille; Juventus
+Yassine Bounou | Yassine Bounou | ma | G | 1 | Wydad; Zaragoza; Girona; Sevilla; Al Hilal | Bono
+Riyad Mahrez | Riyad Mahrez | dz | F | 1 | Quimper; Le Havre; Leicester City; Manchester City; Al-Ahli
+George Weah | George Weah | lr | F | 2 | Monaco; Paris Saint-Germain; AC Milan; Chelsea; Marseille
+Pierre-Emerick Aubameyang | Pierre-Emerick Aubameyang | ga | F | 2 | Saint-Étienne; Borussia Dortmund; Arsenal; Barcelona; Marseille
+Michael Essien | Michael Essien | gh | M | 2 | Bastia; Lyon; Chelsea; Real Madrid; AC Milan
+Alisson Becker | Alisson | br | G | 1 | Internacional; Roma; Liverpool | Alisson Becker
+Cafu | Cafu | br | D | 2 | São Paulo; Palmeiras; Roma; AC Milan
+Rivaldo | Rivaldo | br | M | 2 | Palmeiras; Deportivo La Coruña; Barcelona; AC Milan; Olympiacos
+Virgil van Dijk | Virgil van Dijk | nl | D | 1 | Groningen; Celtic; Southampton; Liverpool
+Arjen Robben | Arjen Robben | nl | F | 1 | Groningen; PSV Eindhoven; Chelsea; Real Madrid; Bayern Munich
+Dennis Bergkamp | Dennis Bergkamp | nl | F | 2 | Ajax; Inter Milan; Arsenal
+Marco van Basten | Marco van Basten | nl | F | 2 | Ajax; AC Milan
+Clarence Seedorf | Clarence Seedorf | nl | M | 2 | Ajax; Sampdoria; Real Madrid; AC Milan; Botafogo
+Park Ji-sung | Park Ji-sung | kr | M | 2 | Kyoto Purple Sanga; PSV Eindhoven; Manchester United; Queens Park Rangers | Ji-sung Park
+Hidetoshi Nakata | Hidetoshi Nakata | jp | M | 2 | Perugia; Roma; Parma; Fiorentina; Bolton Wanderers
+Takefusa Kubo | Takefusa Kubo | jp | F | 2 | FC Tokyo; Mallorca; Villarreal; Getafe; Real Sociedad
+Martin Ødegaard | Martin Ødegaard | no | M | 1 | Strømsgodset; Real Madrid; Vitesse; Real Sociedad; Arsenal | Martin Odegaard
+Eden Hazard | Eden Hazard | be | F | 1 | Lille; Chelsea; Real Madrid
+Thibaut Courtois | Thibaut Courtois | be | G | 1 | Genk; Atlético Madrid; Chelsea; Real Madrid
+Romelu Lukaku | Romelu Lukaku | be | F | 1 | Anderlecht; Everton; Manchester United; Inter Milan; Roma
+Florian Wirtz | Florian Wirtz | de | M | 2 | Bayer Leverkusen; Liverpool
+Jamal Musiala | Jamal Musiala | de | M | 2 | Bayern Munich
+Julián Álvarez | Julián Álvarez | ar | F | 2 | River Plate; Manchester City; Atlético Madrid
+Emiliano Martínez | Emiliano Martínez | ar | G | 2 | Arsenal; Reading; Aston Villa | Dibu Martinez
+Petr Čech | Petr Čech | cz | G | 2 | Sparta Prague; Rennes; Chelsea; Arsenal
+Marta (footballer) | Marta | br | F | 1 | Umeå IK; Tyresö FF; Rosengård; Orlando Pride
+Alex Morgan | Alex Morgan | us | F | 1 | Portland Thorns; Orlando Pride; Lyon; San Diego Wave
+Megan Rapinoe | Megan Rapinoe | us | M | 2 | Chicago Red Stars; Sydney FC; Lyon; Seattle Reign
+Alexia Putellas | Alexia Putellas | es | M | 1 | Espanyol; Levante; Barcelona
+Aitana Bonmatí | Aitana Bonmatí | es | M | 2 | Barcelona
+Sam Kerr | Sam Kerr | au | F | 1 | Perth Glory; Sydney FC; Sky Blue FC; Chicago Red Stars; Chelsea
+Ada Hegerberg | Ada Hegerberg | no | F | 2 | Turbine Potsdam; Lyon
+Lucy Bronze | Lucy Bronze | gb-eng | D | 2 | Everton; Liverpool; Manchester City; Lyon; Barcelona
+Brahim Díaz | Brahim Díaz | ma | M | 2 | Manchester City; AC Milan; Real Madrid

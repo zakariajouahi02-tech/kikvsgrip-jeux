@@ -1,9 +1,44 @@
 // One function per game. Each gets (ctx, question) and calls ctx.finish() once.
-// ctx: goal (the picture area), controls (the answer area), byCode, search, elapsed(), wrong, miss(text), finish({...}).
+// ctx: goal (the picture area), controls (the answer area), byCode, search, playerById, searchPlayer, elapsed(), wrong, miss(text), finish({...}).
 import { CONFIG } from './config.js';
 import { T } from './text.js';
 import { h, flag } from './dom.js';
 import { speedOf } from './score.js';
+
+// The answer box with its list of matches. find(text, {skip}) -> [{code, name}]. Calls onGuess(code).
+function guessBox(ctx, { find, label, placeholder, none, onGuess }) {
+  const guessed = new Set();
+  let active = 0, found = [];
+  const pick = (code) => { guessed.add(code); input.value = ''; show([]); onGuess(code); };
+  const input = h('input.guess', {
+    type: 'text', role: 'combobox', 'aria-label': label, 'aria-expanded': 'false', 'aria-controls': 'matches', 'aria-autocomplete': 'list',
+    placeholder, autocomplete: 'off', autocapitalize: 'words', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go',
+    oninput: () => { ctx.say(''); active = 0; show(find(input.value, { skip: guessed })); },
+    onkeydown: (e) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step && found.length) { e.preventDefault(); active = (active + step + found.length) % found.length; mark(); }
+      if (e.key === 'Enter' && found.length && !e.isComposing) { e.preventDefault(); e.stopPropagation(); pick(found[active].code); }
+    },
+  });
+  const list = h('ul.matches', { id: 'matches', role: 'listbox', 'aria-label': label });
+  const mark = () => {
+    [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+    if (found.length) input.setAttribute('aria-activedescendant', `match${active}`); else input.removeAttribute('aria-activedescendant');
+  };
+  const show = (matches) => {
+    found = matches;
+    list.replaceChildren(...matches.map((c, i) => h('li', {
+      id: `match${i}`, role: 'option',
+      onpointerdown: (e) => e.preventDefault(), // keeps the keyboard open
+      onclick: () => pick(c.code),
+    }, c.name)));
+    if (input.value.trim() && !matches.length) list.append(h('li.none', { 'aria-disabled': 'true' }, none));
+    input.setAttribute('aria-expanded', String(matches.length > 0));
+    mark();
+  };
+  ctx.controls.append(input, list);
+  return input;
+}
 
 export const ROUNDS = {
   reveal: {
@@ -14,7 +49,6 @@ export const ROUNDS = {
       const mystery = flag(q.code, T.mysteryFlag);
       const big = h('b.mystery', { 'aria-hidden': 'true' }, '?');
       ctx.goal.append(h('div.hidden-flag', mystery, h('div.covers', covers), big));
-      const guessed = new Set();
       const open = () => Math.min(all, Math.floor(ctx.elapsed() / C.secondsPerTile) + ctx.wrong * C.wrongGuessTiles);
       const paint = () => { const k = open(); big.classList.toggle('gone', k > 0); q.tiles.forEach((t, i) => covers[t].classList.toggle('open', i < k)); };
 
@@ -25,46 +59,63 @@ export const ROUNDS = {
         input.blur();
         ctx.finish({ ...result, note: T.itsCountry(name(q.code)) });
       };
-      const guess = (code) => {
-        if (code === q.code) return done({ correct: true, speed: speedOf(open(), C.graceTiles, all) });
-        guessed.add(code);
-        input.value = '';
-        show([]);
-        const left = ctx.miss();
-        if (left <= 0) return done({ correct: false });
-        ctx.say(T.wrongGuess(name(code), left));
-        paint();
-        input.focus();
-      };
-
-      let active = 0, found = [];
-      const input = h('input.guess', {
-        type: 'text', role: 'combobox', 'aria-label': T.guessLabel, 'aria-expanded': 'false', 'aria-controls': 'matches', 'aria-autocomplete': 'list',
-        placeholder: T.guessPlaceholder, autocomplete: 'off', autocapitalize: 'words', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go',
-        oninput: () => { ctx.say(''); active = 0; show(ctx.search(input.value, { skip: guessed })); },
-        onkeydown: (e) => {
-          const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-          if (step && found.length) { e.preventDefault(); active = (active + step + found.length) % found.length; mark(); }
-          if (e.key === 'Enter' && found.length && !e.isComposing) { e.preventDefault(); e.stopPropagation(); guess(found[active].code); }
+      const input = guessBox(ctx, {
+        find: ctx.search, label: T.guessLabel, placeholder: T.guessPlaceholder, none: T.noMatch,
+        onGuess: (code) => {
+          if (code === q.code) return done({ correct: true, speed: speedOf(open(), C.graceTiles, all) });
+          const left = ctx.miss();
+          if (left <= 0) return done({ correct: false });
+          ctx.say(T.wrongGuess(name(code), left));
+          paint();
+          input.focus();
         },
       });
-      const list = h('ul.matches', { id: 'matches', role: 'listbox', 'aria-label': T.guessLabel });
-      const mark = () => {
-        [...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
-        if (found.length) input.setAttribute('aria-activedescendant', `match${active}`); else input.removeAttribute('aria-activedescendant');
+      paint();
+      return { tick: paint, timeout: () => done({ correct: false, late: true }), focus: input };
+    },
+  },
+
+  player: {
+    limit: CONFIG.player.limit,
+    mount(ctx, q) {
+      const C = CONFIG.player, p = ctx.playerById[q.id];
+      const initials = p.name.split(/[ -]/).map((w) => `${w[0]}.`).join(' ');
+      const title = h('b.player-name', '? ? ?');
+      const picture = flag(p.nation, T.mysteryFlag);
+      const nation = h('div.nation', picture, h('i.cover'));
+      const clubs = p.clubs.map(() => h('li', '?'));
+      ctx.goal.append(h('div.player-card',
+        h('div.player-head', title, h('span.position', p.position)),
+        nation,
+        h('div.clubs', h('h2', T.playedFor), h('ol', { 'aria-live': 'polite' }, clubs))));
+      const clues = [
+        ...clubs.map((li, i) => () => { li.textContent = p.clubs[i]; li.classList.add('open'); }),
+        () => { nation.classList.add('open'); picture.alt = T.flagOf(ctx.byCode[p.nation].name); },
+        () => { title.textContent = initials; },
+      ];
+      const step = C.allClues / (clues.length - 1);
+      const time = () => ctx.elapsed() + ctx.wrong * step;
+      let shown = 0;
+      const open = (n) => { while (shown < Math.min(n, clues.length)) clues[shown++](); };
+      const paint = () => open(1 + Math.floor(time() / step));
+
+      const done = (result) => {
+        open(clues.length);
+        title.textContent = p.name;
+        input.blur();
+        ctx.finish({ ...result, note: T.itsCountry(p.name) });
       };
-      const show = (matches) => {
-        found = matches;
-        list.replaceChildren(...matches.map((c, i) => h('li', {
-          id: `match${i}`, role: 'option',
-          onpointerdown: (e) => e.preventDefault(), // keeps the keyboard open
-          onclick: () => guess(c.code),
-        }, c.name)));
-        if (input.value.trim() && !matches.length) list.append(h('li.none', { 'aria-disabled': 'true' }, T.noMatch));
-        input.setAttribute('aria-expanded', String(matches.length > 0));
-        mark();
-      };
-      ctx.controls.append(input, list);
+      const input = guessBox(ctx, {
+        find: ctx.searchPlayer, label: T.playerLabel, placeholder: T.playerPlaceholder, none: T.noPlayer,
+        onGuess: (id) => {
+          if (id === q.id) return done({ correct: true, speed: speedOf(time(), C.grace, C.limit) });
+          const left = ctx.miss();
+          if (left <= 0) return done({ correct: false });
+          ctx.say(T.wrongGuess(ctx.playerById[id].name, left));
+          paint();
+          input.focus();
+        },
+      });
       paint();
       return { tick: paint, timeout: () => done({ correct: false, late: true }), focus: input };
     },

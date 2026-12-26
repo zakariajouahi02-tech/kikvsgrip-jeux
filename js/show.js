@@ -99,7 +99,14 @@ function biggerRound(countries, r, taken) {
   });
 }
 
-export function buildShow(date, countries, excluded) {
+function playerRound(players, day) {
+  const ids = (level) => players.filter((p) => p.level === level).map((p) => p.id).sort();
+  const nation = Object.fromEntries(players.map((p) => [p.id, p.nation]));
+  return [...deal(ids(1), 2, day, 'player1'), ...deal(ids(2), 1, day, 'player2')].map((id) => ({ id, code: nation[id] }));
+}
+
+// data: { players, nations } from players.json; nations are football teams that are not countries of their own (England...).
+export function buildShow(date, countries, excluded, { players, nations }) {
   const day = dayIndex(date);
   const r = rng('kikvsgrip:' + date);
   const families = r.shuffle(FAMILIES).slice(0, CONFIG.roundsPerShow);
@@ -111,13 +118,15 @@ export function buildShow(date, countries, excluded) {
   (made.letters ?? []).forEach((q) => taken.add(q.code));
   if (families.includes('equation')) made.equation = equationRound(countries, day, r);
   if (families.includes('bigger')) made.bigger = biggerRound(countries, r, taken);
+  if (families.includes('player')) made.player = playerRound(players, day);
   const rounds = families.map((family) => ({ family, questions: made[family] }));
   const show = { date, number: day + 1, rounds };
 
   // Last line of defence: every country is known to the game and none is excluded, by code or by name.
-  const names = new Map(countries.map((c) => [c.code, c.name]));
+  const names = new Map([...countries.map((c) => [c.code, c.name]), ...Object.entries(nations)]);
   const codes = rounds.flatMap((x) => x.questions.flatMap((q) => q.codes ?? [q.code]));
   codes.forEach((c) => { if (!names.has(c)) throw new Error(`Unknown country "${c}"`); });
-  assertClean({ codes, names: codes.map((c) => names.get(c)) }, excluded);
+  const shown = rounds.filter((x) => x.family === 'player').flatMap((x) => x.questions.map((q) => players.find((p) => p.id === q.id)));
+  assertClean({ codes, names: codes.map((c) => names.get(c)), players: shown }, excluded);
   return show;
 }

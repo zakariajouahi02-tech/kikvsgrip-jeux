@@ -6,6 +6,11 @@ const root = path.join(__dirname, '..');
 const PORT = 8123, base = `http://localhost:${PORT}/`;
 const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
 (async () => {
+  // the first day whose show opens with this game
+  const read = (f) => JSON.parse(require('fs').readFileSync(path.join(root, 'data', f)));
+  const { buildShow } = await import(path.join(root, 'js/show.js'));
+  const opensWith = (family) => [...Array(60).keys()].map((i) => new Date(Date.UTC(2026, 11, 23 + i)).toISOString().slice(0, 10))
+    .find((d) => buildShow(d, read('countries.json').countries, read('excluded.json'), read('players.json')).rounds[0].family === family);
   const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: root, stdio: 'ignore' });
   await new Promise((r) => setTimeout(r, 700));
   const b = await chromium.launch();
@@ -40,7 +45,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // hidden tab: the clock stops
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
-      await p.goto(base + '?date=2026-12-28');
+      await p.goto(base + `?date=${opensWith('equation')}`);
       await p.locator('.main-button').tap(); await p.locator('.intro .main-button').tap();
       await p.waitForSelector('.net:not(.loading)');
       const hide = (v) => p.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
@@ -63,7 +68,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // sideways: nothing cut, page scrolls
     async () => {
       const c = await b.newContext({ ...phone, viewport: { width: 750, height: 342 } }), p = await c.newPage();
-      await p.goto(base + '?date=2026-12-28'); await p.locator('.main-button').tap(); await p.locator('.intro .main-button').tap(); await p.waitForSelector('.net:not(.loading)');
+      await p.goto(base + `?date=${opensWith('equation')}`); await p.locator('.main-button').tap(); await p.locator('.intro .main-button').tap(); await p.waitForSelector('.net:not(.loading)');
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways: no sideways scroll');
       await p.locator('.choice').first().scrollIntoViewIfNeeded(); await p.locator('.choice').first().tap(); await p.locator('.react .main-button').tap();
       ok(true, 'sideways: playable');

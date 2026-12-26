@@ -15,7 +15,7 @@ const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 // On a developer's machine only: ?date=2027-01-05 plays another day.
 const today = () => (LOCAL && new URLSearchParams(location.search).get('date')) || utcDate();
 
-let show, byCode, search, state, counts;
+let show, byCode, search, searchPlayer, playerById, state, counts;
 let leave = () => {}; // stops the timers of the current screen
 
 document.documentElement.lang = T.lang;
@@ -38,16 +38,21 @@ const logo = (tag = 'p') => h(`${tag}.logo`, h('span', 'Kik'), h('small', 'vs'),
 async function start() {
   screen('wait', h('p.loading', T.loading));
   try {
-    const [data, excluded] = await Promise.all(['data/countries.json', 'data/excluded.json'].map(async (url) => {
+    const [data, excluded, football] = await Promise.all(['data/countries.json', 'data/excluded.json', 'data/players.json'].map(async (url) => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.json();
     }));
     const { countries } = data;
     assertClean(countries.map((c) => ({ code: c.code, name: c.name, aliases: c.aliases, neighbours: c.neighbours })), excluded, 'countries.json');
+    const { players, nations } = football;
+    assertClean({ players, nations }, excluded, 'players.json');
     byCode = Object.fromEntries(countries.map((c) => [c.code, c]));
+    for (const [code, name] of Object.entries(nations)) byCode[code] = { code, name };
+    playerById = Object.fromEntries(players.map((p) => [p.id, p]));
+    searchPlayer = searcher(players.map((p) => ({ ...p, code: p.id })));
     search = searcher(countries);
-    show = buildShow(today(), countries, excluded);
+    show = buildShow(today(), countries, excluded, football);
     counts = show.rounds.map((r) => r.questions.length);
     state = load();
     if (state.progress?.date !== show.date) state.progress = null;
@@ -125,7 +130,7 @@ async function play(round, index) {
   const onVisible = () => { if (document.hidden) { pause(); keep(); } else run(); };
 
   const ctx = {
-    goal, controls, byCode, search, elapsed, wrong: before.wrong, over: false,
+    goal, controls, byCode, search, playerById, searchPlayer, elapsed, wrong: before.wrong, over: false,
     say: (text) => { say.textContent = text; },
     miss: () => {
       ctx.wrong += 1;

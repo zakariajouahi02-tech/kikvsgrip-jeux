@@ -12,6 +12,8 @@ export const CONFIG = {
   reveal: { questions: 3, cols: 6, rows: 4, secondsPerTile: 1, afterLastTile: 10, graceTiles: 5, wrongGuessTiles: 3, tries: 3 },
   equation: { questions: 3, limit: 30, grace: 5 },
   letters: { questions: 3, limit: 30, grace: 5, bank: 8, tries: 3 },
+  // clues open one by one, the last one after `allClues` seconds; a wrong guess opens the next clue
+  player: { questions: 3, limit: 45, grace: 6, allClues: 30, tries: 3 },
   bigger: { questions: 5, limit: 12, grace: 2.5, minRatio: 1.3 },
 };
-export const FAMILIES = ['reveal', 'equation', 'letters', 'bigger'];
+export const FAMILIES = ['reveal', 'equation', 'letters', 'bigger', 'player'];
