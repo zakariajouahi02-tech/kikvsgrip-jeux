@@ -61,7 +61,9 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
       await p.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
-      await p.goto(base); await p.locator('.home .main-button').tap(); await p.waitForSelector('.intro');
+      await p.goto(base); await p.locator('.looks button').nth(1).tap();
+      ok((await p.evaluate(() => document.documentElement.dataset.theme)) === 'night', 'look can change when storage is blocked');
+      await p.locator('.home .main-button').tap(); await p.waitForSelector('.intro');
       ok(true, 'playable when storage is blocked');
       await c.close();
     },

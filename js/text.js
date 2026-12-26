@@ -15,6 +15,8 @@ const EN = {
   pickDone: 'You played them all. New games tomorrow!',
   pickTag: 'Your pick',
   back: 'Back',
+  look: 'Choose the look',
+  looks: { day: 'Day', night: 'Night', street: 'Street' },
   quit: 'Stop and go back',
   playCard: 'Play',
   resumeCard: 'Keep playing',

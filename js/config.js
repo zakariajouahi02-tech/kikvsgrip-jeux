@@ -17,4 +17,6 @@ export const CONFIG = {
   player: { questions: 3, limit: 45, grace: 6, allClues: 30, tries: 3 },
   bigger: { questions: 5, limit: 12, grace: 2.5, minRatio: 1.3 },
 };
+// The looks a player can choose; the color is the one of the phone's status bar. First = the default (also in theme.js).
+export const THEMES = { day: '#2f97ee', night: '#1a2668', street: '#f7794f' };
 export const FAMILIES = ['reveal', 'equation', 'letters', 'bigger', 'player'];

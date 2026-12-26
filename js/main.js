@@ -1,4 +1,4 @@
-import { CONFIG, FAMILIES } from './config.js';
+import { CONFIG, FAMILIES, THEMES } from './config.js';
 import { T } from './text.js';
 import { h, flag, picturesReady } from './dom.js';
 import { kik, grip } from './characters.js';
@@ -34,6 +34,34 @@ function screen(name, ...children) {
 
 const bubble = (text, cls = '') => h(`p.bubble${cls}`, text);
 const logo = (tag = 'p') => h(`${tag}.logo`, h('span', 'Kik'), h('small', 'vs'), h('span', 'Grip'));
+
+/* ---------- the look, chosen by the player and kept in this browser ---------- */
+const look = () => document.documentElement.dataset.theme;
+function paintLook(name) {
+  document.documentElement.dataset.theme = name;
+  document.querySelector('meta[name=theme-color]').content = THEMES[name];
+}
+paintLook(look());
+const looks = () => {
+  const names = Object.keys(THEMES);
+  const choose = (name) => {
+    paintLook(name);
+    state.theme = name;
+    save(state);
+    buttons.forEach((b, i) => { b.setAttribute('aria-checked', names[i] === name); b.tabIndex = names[i] === name ? 0 : -1; });
+  };
+  const buttons = names.map((name, i) => h('button', {
+    type: 'button', role: 'radio', 'aria-checked': String(name === look()), tabindex: name === look() ? 0 : -1, onclick: () => choose(name),
+    onkeydown: (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = (i + step + names.length) % names.length;
+      choose(names[next]); buttons[next].focus();
+    },
+  }, h(`i.${name}`), T.looks[name]));
+  return h('div.looks', { role: 'radiogroup', 'aria-label': T.look }, buttons);
+};
 
 /* ---------- start ---------- */
 async function start() {
@@ -71,6 +99,7 @@ function home() {
   const p = state.progress;
   const played = weekOf(state, show.date).total > 0;
   screen('home',
+    looks(),
     logo('h1'),
     h('p.tagline', T.tagline),
     h('div.duo',
@@ -120,6 +149,7 @@ function menu() {
   screen('menu',
     h('h1', T.pick),
     h('p.tagline', left ? T.pickPitch : T.pickDone),
+    looks(),
     h('div.cards', FAMILIES.map((family) => {
       const t = T.rounds[family], over = done[family];
       return h(`button.card${over ? '.over' : ''}`, { type: 'button', disabled: !!over, 'data-family': family, onclick: () => pick(family) },

@@ -46,7 +46,7 @@ Le tout doit marcher parfaitement sur cellulaire (vertical) d'abord, puis sur or
 - Données pays (nom anglais, code, superficie, population, voisins, nombre de couleurs, nombre d'étoiles) : un fichier JSON dans le dépôt. Tout chiffre doit être vérifié dans 2 sources (par exemple CIA World Factbook et Wikipédia) ; noter les sources dans le fichier.
 - Nombre de couleurs et d'étoiles : les compter à partir des SVG quand c'est possible, sinon à la main avec vérification.
 - Kik et Grip : leur dessin de référence est dans le dépôt public zakariajouahi02-tech/kikvsgrip-robots, fichier kikgrip.py (fonctions kik_sprite et grip_sprite). Les recréer en SVG fidèles à ce style (contours épais, couleurs plates, expressions : happy, shocked, cheer, determined pour Kik ; smug, grumpy, panicked pour Grip).
-- Police : Luckiest Guy (licence OFL) pour les titres.
+- Police : Nunito (licence OFL), avec 3 thèmes au choix du joueur : Day, Night et Street (décision de Zak, décembre 2026).
 - Tester dans un navigateur (cellulaire et ordi) avant chaque livraison.
 
 ## 6. Règles non négociables

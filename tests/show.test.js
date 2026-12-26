@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { CONFIG, FAMILIES } from '../js/config.js';
+import { CONFIG, FAMILIES, THEMES } from '../js/config.js';
 import { buildShow, buildExtras, fairPair, utcDate, msToNextShow } from '../js/show.js';
 import { assertClean } from '../js/guard.js';
 import { questionScore, speedOf, tally } from '../js/score.js';
 import { finishDay, streakOn, weekOf } from '../js/storage.js';
 import { searcher } from '../js/search.js';
 import { shareText } from '../js/share.js';
+import { T } from '../js/text.js';
 
 const root = new URL('..', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -219,6 +220,25 @@ test('games of the menu: five a day, clean, never the answers of the show, ten y
   });
   assert.ok(back / DAYS < 0.15, `hidden flags back within 3 days: ${back}`);
   assert.deepEqual(buildExtras(shows[5], countries, excluded, football), buildExtras(shows[5], [...countries].reverse(), excluded, football));
+});
+
+test('every look is readable and has its scenery', () => {
+  const css = read('css/style.css');
+  const light = (hex) => {
+    const [r, g, b] = (hex.length === 4 ? [...hex.slice(1)].map((c) => c + c) : hex.slice(1).match(/../g)).map((c) => parseInt(c, 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  for (const look of Object.keys(THEMES)) {
+    const block = css.match(new RegExp(`\\[data-theme='${look}'\\] \\{([^}]*)\\}`))[1];
+    const v = Object.fromEntries([...block.matchAll(/--([\w-]+): (#[0-9a-f]{3,6});/g)].map((m) => [m[1], m[2]]));
+    for (const [a, b] of [['card-ink', 'card'], ['card-soft', 'card'], ['card-soft', 'over'], ['card-ink', 'card-hover'], ['second-ink', 'second'], ['navy-ink', 'navy'], ['soft', look === 'street' ? 'card' : 'base']])
+      assert.ok(contrast(v[a], v[b]) >= 4.5, `${look}: ${a} on ${b} is ${contrast(v[a], v[b]).toFixed(1)}`);
+    assert.ok(contrast('#ffffff', v.navy) >= 4.5, `${look}: white on navy`);
+    assert.ok(T.looks[look], `${look} has a name`);
+  }
+  for (const [, file] of css.matchAll(/url\('\.\.\/([^']+)'\)/g)) assert.ok(existsSync(new URL(file, root)), file);
+  assert.ok(read('js/theme.js').includes(`['${Object.keys(THEMES).join("', '")}']`), 'theme.js knows the same looks');
 });
 
 test('finishing the show keeps the games of the menu', () => {

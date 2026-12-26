@@ -68,6 +68,8 @@ async function everyPlayer(page, players, selector, label) {
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}/kikvsgrip-jeux/`;
   const { buildShow, buildExtras } = await import(path.join(root, 'js/show.js'));
+  const { THEMES } = await import(path.join(root, 'js/config.js'));
+  const { T } = await import(path.join(root, 'js/text.js'));
   const { countries } = JSON.parse(fs.readFileSync(path.join(root, 'data/countries.json')));
   const excluded = JSON.parse(fs.readFileSync(path.join(root, 'data/excluded.json')));
   const football = JSON.parse(fs.readFileSync(path.join(root, 'data/players.json')));
@@ -99,6 +101,25 @@ async function everyPlayer(page, players, selector, label) {
       await page.goto(`${base}?date=${date}`);
       await page.waitForSelector('.home');
       await page.evaluate(() => document.fonts.ready);
+      if (d === 0) { // the three looks, each kept after a reload; then the whole show in one of them
+        const look = () => page.evaluate(() => [document.documentElement.dataset.theme, document.querySelector('meta[name=theme-color]').content, localStorage.getItem('kikvsgrip.v1') && JSON.parse(localStorage.getItem('kikvsgrip.v1')).theme]);
+        ok((await look())[0] === 'day', 'starts in the day look');
+        const mine = { phone: 'day', small: 'night', computer: 'street' }[name];
+        for (const t of [...Object.keys(THEMES).filter((x) => x !== mine), mine]) {
+          await press(page.locator('.looks button', { hasText: T.looks[t] }));
+          ok((await look()).join() === [t, THEMES[t], t].join(), `look ${t}: ${await look()}`);
+          ok((await page.locator('.looks [aria-checked=true]').innerText()) === T.looks[t], `${t} is marked as chosen`);
+          await page.reload(); await page.waitForSelector('.home');
+          ok((await look()).join() === [t, THEMES[t], t].join(), `look ${t} after a reload`);
+          await layout(page, 'home ' + t);
+        }
+        if (!touch) {
+          await page.locator('.looks [aria-checked=true]').focus(); await page.keyboard.press('ArrowRight');
+          ok((await look())[0] === 'day' && (await page.evaluate(() => document.activeElement.textContent)) === 'Day', 'arrow keys change the look');
+          await page.keyboard.press('ArrowLeft');
+        }
+      }
+      ok((await page.evaluate(() => document.documentElement.dataset.theme)) === { phone: 'day', small: 'night', computer: 'street' }[name], 'the look stays');
       await layout(page, 'home'); await visible(page, '.main-button', 'home'); await snap(`${d}-home`);
       await press(page.locator('.main-button'));
       const playRound = async (round, r) => {

@@ -9,6 +9,7 @@ Site statique, sans compilation : `npm start`, puis http://localhost:8080. En lo
 | Quoi | Où |
 | --- | --- |
 | Tous les textes (à traduire plus tard) | `js/text.js` |
+| Les 3 thèmes au choix (Day, Night, Street) | couleurs en haut de `css/style.css`, décors dans `assets/themes/`, liste dans `js/config.js` et `js/theme.js` |
 | Réglages : durées, essais, points | `js/config.js` |
 | Tirage du show du jour | `js/show.js` |
 | Les 5 jeux | `js/rounds.js` |
@@ -19,4 +20,4 @@ Site statique, sans compilation : `npm start`, puis http://localhost:8080. En lo
 
 Tests : `npm test` (règles, 10 ans de shows) et `npm run test:browser` (parties complètes sur cellulaire et ordi, demande Playwright).
 
-Licences : drapeaux flag-icons (MIT), polices Luckiest Guy (Apache 2.0) et Barlow (OFL). Les textes des licences sont à côté des fichiers.
+Licences : drapeaux flag-icons (MIT), police Nunito (OFL). Les textes des licences sont à côté des fichiers.
