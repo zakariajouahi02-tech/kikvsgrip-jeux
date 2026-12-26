@@ -260,6 +260,35 @@ async function everyPlayer(page, players, selector, label) {
           ok((await page.locator('.card:disabled').count()) === k + 1, 'a finished game cannot be played again');
         }
         ok(/tomorrow/.test(await page.locator('.tagline').textContent()), 'all played');
+
+        // the player's own page: the numbers are those of what was just played
+        await press(page.locator('.locker-button')); await page.waitForSelector('.locker');
+        await layout(page, 'locker'); await page.screenshot({ path: path.join(shots, `${name}-locker.png`), fullPage: true });
+        const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kikvsgrip.v1')));
+        ok(saved.total.shows === 2 && saved.total.best === Math.max(...Object.values(saved.days).map((x) => x.score)), 'shows and best score');
+        const sum = {};
+        const add = (f, marks) => { sum[f] ??= [0, 0]; sum[f][0] += marks.filter(Boolean).length; sum[f][1] += marks.length; };
+        for (const x of Object.values(saved.days)) for (const r of x.rounds) add(r.family, r.marks);
+        for (const [f, x] of Object.entries(saved.extra.done)) add(f, x.marks);
+        const lines = await page.locator('.skills .pts').allInnerTexts();
+        ok(lines.join() === extras.map((r) => sum[r.family].join(' / ')).join(), `my games: ${lines} / ${JSON.stringify(sum)}`);
+        ok((await page.locator('.tiles b').first().innerText()) === '2', 'two shows shown');
+        const motion = page.locator('.switch'), off = () => page.evaluate(() => document.documentElement.dataset.motion ?? 'on');
+        await press(motion); ok((await off()) === 'off' && (await motion.innerText()) === 'Off', 'effects off');
+        await page.reload(); await page.waitForSelector('.results'); ok((await off()) === 'off', 'effects still off after a reload');
+        await press(page.locator('.locker-button')); await page.waitForSelector('.locker');
+        await press(page.locator('.switch')); ok((await off()) === 'on', 'effects on again');
+        await press(page.locator('.danger button')); await layout(page, 'locker, erase');
+        ok(await page.evaluate(() => document.activeElement.textContent === 'Keep my numbers'), 'the safe answer is ready');
+        await press(page.locator('.danger button', { hasText: 'Keep' }));
+        ok((await page.evaluate(() => localStorage.getItem('kikvsgrip.v1'))).includes('"shows":2'), 'kept');
+        await press(page.locator('.danger button')); await press(page.locator('.erase')); await page.waitForSelector('.home');
+        ok((await page.evaluate(() => localStorage.getItem('kikvsgrip.v1'))) === null && (await page.evaluate(() => document.documentElement.dataset.theme)) === 'day', 'all erased');
+        await page.reload(); await page.waitForSelector('.home');
+        await press(page.locator('.locker-button')); await page.waitForSelector('.locker');
+        await layout(page, 'empty locker'); await page.screenshot({ path: path.join(shots, `${name}-locker-empty.png`), fullPage: true });
+        ok((await page.locator('.numbers').count()) === 0, 'no numbers yet');
+        await press(page.locator('.locker > .main-button').last()); await page.waitForSelector('.home');
       }
       console.log(`${name}: ${date} (${show.rounds.map((x) => x.family).join(', ')}) score ${total}`);
     }

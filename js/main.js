@@ -6,7 +6,7 @@ import { buildShow, buildExtras, utcDate, msToNextShow } from './show.js';
 import { assertClean } from './guard.js';
 import { searcher } from './search.js';
 import { questionScore, tally } from './score.js';
-import { load, save, finishDay, streakOn, weekOf } from './storage.js';
+import { load, save, erase, addMarks, finishDay, streakOn, weekOf } from './storage.js';
 import { ROUNDS } from './rounds.js';
 import { shareText, share } from './share.js';
 
@@ -42,7 +42,7 @@ function paintLook(name) {
   document.querySelector('meta[name=theme-color]').content = THEMES[name];
 }
 paintLook(look());
-const looks = () => {
+const looks = (cls = '') => {
   const names = Object.keys(THEMES);
   const choose = (name) => {
     paintLook(name);
@@ -51,7 +51,7 @@ const looks = () => {
     buttons.forEach((b, i) => { b.setAttribute('aria-checked', names[i] === name); b.tabIndex = names[i] === name ? 0 : -1; });
   };
   const buttons = names.map((name, i) => h('button', {
-    type: 'button', role: 'radio', 'aria-checked': String(name === look()), tabindex: name === look() ? 0 : -1, onclick: () => choose(name),
+    type: 'button', role: 'radio', 'aria-label': T.looks[name], 'aria-checked': String(name === look()), tabindex: name === look() ? 0 : -1, onclick: () => choose(name),
     onkeydown: (e) => {
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (!step) return;
@@ -59,9 +59,12 @@ const looks = () => {
       const next = (i + step + names.length) % names.length;
       choose(names[next]); buttons[next].focus();
     },
-  }, h(`i.${name}`), T.looks[name]));
-  return h('div.looks', { role: 'radiogroup', 'aria-label': T.look }, buttons);
+  }, h(`i.${name}`), h('span', T.looks[name])));
+  return h(`div.looks${cls}`, { role: 'radiogroup', 'aria-label': T.look }, buttons);
 };
+
+const topBar = () => h('div.top', looks('.small'), h('button.locker-button', { type: 'button', onclick: locker }, h('i', { html: kik('happy') }), T.locker));
+const atRest = () => (state.days[show.date] ? results() : home()); // the page a player lands on
 
 /* ---------- start ---------- */
 async function start() {
@@ -85,13 +88,17 @@ async function start() {
     extras = buildExtras(show, countries, excluded, football);
     counts = show.rounds.map((r) => r.questions.length);
     state = load();
-    if (state.progress?.date !== show.date) state.progress = null;
-    if (state.extra?.date !== show.date) state.extra = { date: show.date, done: {}, progress: {} };
-    if (state.days[show.date]) results(); else home();
+    ofToday();
+    atRest();
   } catch (e) {
     console.error(e);
     screen('wait', h('p.loading', T.error), h('button.main-button', { type: 'button', onclick: () => location.reload() }, T.reload));
   }
+}
+
+function ofToday() {
+  if (state.progress?.date !== show.date) state.progress = null;
+  if (state.extra?.date !== show.date) state.extra = { date: show.date, done: {}, progress: {} };
 }
 
 /* ---------- home ---------- */
@@ -99,7 +106,7 @@ function home() {
   const p = state.progress;
   const played = weekOf(state, show.date).total > 0;
   screen('home',
-    looks(),
+    topBar(),
     logo('h1'),
     h('p.tagline', T.tagline),
     h('div.duo',
@@ -149,7 +156,7 @@ function menu() {
   screen('menu',
     h('h1', T.pick),
     h('p.tagline', left ? T.pickPitch : T.pickDone),
-    looks(),
+    topBar(),
     h('div.cards', FAMILIES.map((family) => {
       const t = T.rounds[family], over = done[family];
       return h(`button.card${over ? '.over' : ''}`, { type: 'button', disabled: !!over, 'data-family': family, onclick: () => pick(family) },
@@ -158,7 +165,7 @@ function menu() {
         h('span.state', over ? T.doneCard(over.points) : progress[family] ? T.resumeCard : T.playCard));
     })),
     videos(),
-    h('button.second-button', { type: 'button', onclick: () => (state.days[show.date] ? results() : home()) }, T.back));
+    h('button.second-button', { type: 'button', onclick: atRest }, T.back));
 }
 
 function pick(family) {
@@ -174,6 +181,7 @@ function pick(family) {
 function pickResults(family) {
   const { results: marks } = match.progress, { total } = tally(marks, match.counts);
   state.extra.done[family] = { points: total, marks: marks[0].map((m) => +(m > 0)) };
+  state.total.games = addMarks(state.total.games, family, state.extra.done[family].marks);
   delete state.extra.progress[family];
   save(state);
   screen('results',
@@ -345,6 +353,7 @@ function results() {
   const clock = h('b.clock', { role: 'timer' });
   const nextBox = h('div.next-show', h('span', T.nextShow), clock);
   screen('results',
+    topBar(),
     h('section.score-card',
       h('p.eyebrow', `${T.showNumber(show.number)}, ${T.date(show.date)}`),
       h('h1', T.fullTime),
@@ -397,6 +406,74 @@ function week(streak = streakOn(state, show.date)) {
       return h(`li${d.today ? '.today' : ''}`, h('span.val', d.score === null ? '' : String(d.score)), h('span.col', fill), h('span.day', T.weekdays[i]));
     })),
     h('p.note', T.weekNote));
+}
+
+/* ---------- the player's own page: numbers, settings, data ---------- */
+function locker() {
+  if (today() !== show.date) return location.reload();
+  const { total } = state, games = FAMILIES.map((f) => [f, ...(total.games[f] ?? [0, 0])]);
+  const goals = games.reduce((n, [, good]) => n + good, 0), all = games.reduce((n, [, , asked]) => n + asked, 0);
+  const tile = (label, value) => h('li', h('b', value), h('span', label));
+
+  const motion = h('button.switch', {
+    type: 'button', role: 'switch', 'aria-checked': String(state.motion !== false), 'aria-label': T.motion,
+    onclick: () => {
+      state.motion = state.motion === false;
+      save(state);
+      motion.setAttribute('aria-checked', state.motion);
+      motion.lastChild.textContent = state.motion ? T.on : T.off;
+      if (state.motion) delete document.documentElement.dataset.motion; else document.documentElement.dataset.motion = 'off';
+    },
+  }, h('i'), h('span', state.motion === false ? T.off : T.on));
+
+  // Two steps, so that nobody loses a streak by accident.
+  const danger = h('div.danger');
+  const ask = () => {
+    const no = h('button.second-button', { type: 'button', onclick: () => { offer(); danger.firstChild.focus(); } }, T.eraseNo);
+    danger.replaceChildren(h('p', { role: 'alert' }, T.eraseSure), h('button.second-button.erase', {
+      type: 'button',
+      onclick: () => {
+        state = erase();
+        ofToday();
+        delete document.documentElement.dataset.motion;
+        paintLook(Object.keys(THEMES)[0]);
+        home();
+      },
+    }, T.eraseYes), no);
+    no.focus();
+  };
+  const offer = () => danger.replaceChildren(h('button.second-button', { type: 'button', onclick: ask }, T.erase));
+  offer();
+
+  screen('locker',
+    h('h1', T.locker),
+    h('p.tagline', all ? T.lockerPitch : T.lockerEmpty),
+    all ? h('section.panel.numbers',
+      h('div.duel-score',
+        h('div', { html: kik(goals * 2 >= all ? 'cheer' : 'determined') }),
+        h('p', h('b', String(goals)), h('span', T.kikGoals)),
+        h('i', '–'),
+        h('p', h('b', String(all - goals)), h('span', T.gripSaves)),
+        h('div', { html: grip(goals * 2 >= all ? 'grumpy' : 'smug') })),
+      h('ul.tiles',
+        tile(T.shows, String(total.shows)),
+        tile(T.best, String(total.best)),
+        tile(T.average, String(total.shows ? Math.round(total.points / total.shows) : 0)),
+        tile(T.bestStreak, String(total.streak)))) : (state.days[show.date] ? null : showButton()),
+    all ? h('section.panel',
+      h('h2', T.myGames),
+      h('ul.skills', games.map(([family, good, asked]) => {
+        const fill = h('i');
+        fill.style.width = `${asked ? (good / asked) * 100 : 0}%`;
+        return h('li', h('span.label', T.rounds[family].name), h('span.pts', asked ? T.ofQuestions(good, asked) : T.notYet), h('span.meter', { 'aria-hidden': 'true' }, fill));
+      }))) : null,
+    total.shows ? week() : null,
+    h('section.panel.settings',
+      h('h2', T.settings),
+      h('div.setting', h('span.label', T.lookLabel), looks()),
+      h('div.setting', h('span.label', T.motion), motion)),
+    h('section.panel.data', h('h2', T.data), h('p', T.dataNote), danger),
+    h('button.main-button', { type: 'button', onclick: atRest }, T.back));
 }
 
 /* ---------- phone keyboard: keep the flag, the box and the matches in view ---------- */

@@ -9,9 +9,42 @@ export function load() {
   try { raw = localStorage.getItem(KEY) ?? memory; } catch { /* private mode */ }
   try {
     const s = JSON.parse(raw);
-    if (s && typeof s === 'object' && s.days) return { streak: { count: 0, last: null }, progress: null, ...s };
+    if (s && typeof s === 'object' && s.days) {
+      const state = { streak: { count: 0, last: null }, progress: null, ...s };
+      return { ...state, total: state.total ?? totalOf(state) };
+    }
   } catch { /* damaged save: start again */ }
-  return { days: {}, streak: { count: 0, last: null }, progress: null };
+  return { days: {}, streak: { count: 0, last: null }, progress: null, total: totalOf({ days: {} }) };
+}
+
+// Everything the player ever did in this browser, erased.
+export function erase() {
+  memory = null;
+  try { localStorage.removeItem(KEY); } catch { /* private mode */ }
+  return load();
+}
+
+// All-time numbers. Only the last 30 days are kept in detail, so these are added up as the player goes.
+export function addMarks(games, family, marks) {
+  const [good, all] = games[family] ?? [0, 0];
+  return { ...games, [family]: [good + marks.filter(Boolean).length, all + marks.length] };
+}
+const addDay = (total, day, streak) => ({
+  shows: total.shows + 1,
+  points: total.points + day.score,
+  best: Math.max(total.best, day.score),
+  streak: Math.max(total.streak, streak),
+  games: day.rounds?.reduce((g, r) => addMarks(g, r.family, r.marks), total.games) ?? total.games,
+});
+// For players who started before these numbers existed: counted from what their browser still has.
+function totalOf({ days, streak, extra }) {
+  let total = { shows: 0, points: 0, best: 0, streak: streak?.count ?? 0, games: {} }, run = 0;
+  for (const date of Object.keys(days).sort()) {
+    run = days[shift(date, -1)] ? run + 1 : 1;
+    total = addDay(total, days[date], run);
+  }
+  for (const [family, { marks }] of Object.entries(extra?.done ?? {})) if (marks) total.games = addMarks(total.games, family, marks);
+  return total;
 }
 
 export function save(state) {
@@ -25,7 +58,7 @@ export function finishDay(state, date, result) {
   const count = s.last === shift(date, -1) ? s.count + 1 : 1;
   const oldest = shift(date, -30);
   const days = Object.fromEntries(Object.entries({ ...state.days, [date]: result }).filter(([d]) => d >= oldest));
-  return { ...state, days, streak: { count, last: date }, progress: null };
+  return { ...state, days, streak: { count, last: date }, progress: null, total: addDay(state.total ?? totalOf(state), result, count) };
 }
 
 // The streak is still alive if the last show played is today's or yesterday's.

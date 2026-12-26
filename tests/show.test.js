@@ -5,7 +5,7 @@ import { CONFIG, FAMILIES, THEMES } from '../js/config.js';
 import { buildShow, buildExtras, fairPair, utcDate, msToNextShow } from '../js/show.js';
 import { assertClean } from '../js/guard.js';
 import { questionScore, speedOf, tally } from '../js/score.js';
-import { finishDay, streakOn, weekOf } from '../js/storage.js';
+import { finishDay, addMarks, streakOn, weekOf } from '../js/storage.js';
 import { searcher } from '../js/search.js';
 import { shareText } from '../js/share.js';
 import { T } from '../js/text.js';
@@ -239,6 +239,21 @@ test('every look is readable and has its scenery', () => {
   }
   for (const [, file] of css.matchAll(/url\('\.\.\/([^']+)'\)/g)) assert.ok(existsSync(new URL(file, root)), file);
   assert.ok(read('js/theme.js').includes(`['${Object.keys(THEMES).join("', '")}']`), 'theme.js knows the same looks');
+});
+
+test('all-time numbers: added up day after day, also for players who started before them', () => {
+  const day = (score, marks) => ({ score, rounds: [{ family: 'reveal', points: 1, marks }] });
+  let state = { days: {}, streak: { count: 0, last: null }, progress: null };
+  for (let i = 0; i < 40; i++) state = finishDay(state, utcDate(Date.UTC(2027, 0, 1 + i)), day(500 + i, [1, 0, 1]));
+  assert.deepEqual(state.total, { shows: 40, points: 500 * 40 + 780, best: 539, streak: 40, games: { reveal: [80, 120] } });
+  assert.equal(Object.keys(state.days).length, 31);
+  state = finishDay(state, '2027-03-01', day(100, [0, 0, 0])); // the streak is lost, the longest one stays
+  assert.deepEqual([state.streak.count, state.total.streak, state.total.best], [1, 40, 539]);
+  // a save made before the numbers existed
+  const old = { days: { '2027-01-01': day(800, [1, 1, 1]), '2027-01-02': day(600, [1, 0, 0]), '2027-01-05': day(300, [0, 0, 0]) }, streak: { count: 1, last: '2027-01-05' }, extra: { done: { letters: { points: 9, marks: [1, 1, 0] } } } };
+  const after = finishDay(old, '2027-01-06', day(1000, [1, 1, 1]));
+  assert.deepEqual(after.total, { shows: 4, points: 2700, best: 1000, streak: 2, games: { reveal: [7, 12], letters: [2, 3] } });
+  assert.deepEqual(addMarks({}, 'bigger', [1, 0]), { bigger: [1, 2] });
 });
 
 test('finishing the show keeps the games of the menu', () => {
