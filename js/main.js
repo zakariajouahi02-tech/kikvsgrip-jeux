@@ -6,9 +6,10 @@ import { buildShow, buildExtras, utcDate, msToNextShow } from './show.js';
 import { assertClean } from './guard.js';
 import { searcher } from './search.js';
 import { questionScore, tally } from './score.js';
-import { load, save, erase, addMarks, finishDay, streakOn, weekOf } from './storage.js';
+import { load, save, erase, addMarks, finishDay, finishDuel, streakOn, weekOf } from './storage.js';
 import { ROUNDS } from './rounds.js';
 import { shareText, share } from './share.js';
+import { readChallenge, challengeLink, marksByRound, isSame } from './challenge.js';
 
 const app = document.getElementById('app');
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -16,7 +17,9 @@ const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const today = () => (LOCAL && new URLSearchParams(location.search).get('date')) || utcDate();
 
 let show, extras, byCode, search, searchPlayer, playerById, state, counts;
-let match; // what is being played: the show of the day, or one game of the menu
+let match; // what is being played: the show of the day, a friend's show, or one game of the menu
+let duel = null; // a friend's challenge: { show, score, marks }, marks round by round
+let notice = null; // a word about the link the player came with
 let leave = () => {}; // stops the timers of the current screen
 
 document.documentElement.lang = T.lang;
@@ -64,7 +67,25 @@ const looks = (cls = '') => {
 };
 
 const topBar = () => h('div.top', looks('.small'), h('button.locker-button', { type: 'button', onclick: locker }, h('i', { html: kik('happy') }), T.locker));
-const atRest = () => (state.days[show.date] ? results() : home()); // the page a player lands on
+const older = () => duel && duel.show !== show; // the friend played the show of another day
+const played = (s) => state.days[s.date] ?? (s === show ? null : state.duels?.[s.date]);
+const atRest = () => (older() ? (played(duel.show) ? duelResults() : home()) : played(show) ? results() : home()); // the page a player lands on
+
+function openChallenge(countries, excluded, football) {
+  const c = readChallenge(location.hash, show.date);
+  if (!c) return;
+  const s = c.gone || c.number === show.number ? show : buildShow(c.date, countries, excluded, football);
+  const marks = c.gone ? null : marksByRound(c.marks, s.rounds);
+  if (!marks) { notice = T.duelGone; return; }
+  const mine = played(s);
+  if (mine && state.sent?.includes(s.number) && isSame(mine, c)) { notice = T.duelOwn; return; }
+  duel = { show: s, score: c.score, marks };
+}
+
+function closeChallenge() {
+  duel = notice = null;
+  history.replaceState(null, '', location.pathname + location.search);
+}
 
 /* ---------- start ---------- */
 async function start() {
@@ -89,6 +110,7 @@ async function start() {
     counts = show.rounds.map((r) => r.questions.length);
     state = load();
     ofToday();
+    openChallenge(countries, excluded, football);
     atRest();
   } catch (e) {
     console.error(e);
@@ -103,33 +125,56 @@ function ofToday() {
 
 /* ---------- home ---------- */
 function home() {
-  const p = state.progress;
-  const played = weekOf(state, show.date).total > 0;
   screen('home',
     topBar(),
     logo('h1'),
     h('p.tagline', T.tagline),
     h('div.duo',
-      h('div.who', bubble(T.homeKik, '.left'), h('div', { html: kik('determined', [0.6, 0]) })),
-      h('div.who', bubble(T.homeGrip, '.right'), h('div', { html: grip('smug', [-0.8, 0.3]) }))),
+      h('div.who', bubble(duel ? T.duelHomeKik : T.homeKik, '.left'), h('div', { html: kik('determined', [0.6, 0]) })),
+      h('div.who', bubble(duel ? T.duelHomeGrip(duel.score) : T.homeGrip, '.right'), h('div', { html: grip('smug', [-0.8, 0.3]) }))),
     h('div.ticket',
-      h('p.show-number', T.showNumber(show.number), h('span', T.date(show.date))),
-      h('p', T.homePitch),
-      showButton(),
-      menuButton()),
-    played ? week() : null);
+      duel ? h('h2', T.duelTitle(duel.score)) : h('p.show-number', T.showNumber(show.number), h('span', T.date(show.date))),
+      h('p', duel ? T.duelPitch(duel.show.number, T.date(duel.show.date)) : notice ?? T.homePitch),
+      older() ? duelButton() : showButton(duel && T.duelPlay),
+      older() ? todayButton('second') : menuButton()),
+    weekOf(state, show.date).total > 0 ? week() : null);
 }
 
-const showButton = () => h('button.main-button', {
+const showButton = (text, cls = 'main') => h(`button.${cls}-button`, {
   type: 'button',
   onclick: () => {
+    if (today() !== show.date) return location.reload(); // a new day has started
+    if (older()) closeChallenge();
     match = {
       rounds: show.rounds, counts, tag: (round) => T.roundOf(round + 1, counts.length), quit: home, finish,
       get progress() { return (state.progress ??= { date: show.date, results: [] }); },
     };
     resume();
   },
-}, state.progress ? T.resume : T.play);
+}, state.progress ? T.resume : text || T.play);
+// From a friend's older show back to the show of the day.
+const todayButton = (cls) => (played(show)
+  ? h(`button.${cls}-button`, { type: 'button', onclick: () => { closeChallenge(); results(); } }, T.todayScore)
+  : showButton(null, cls));
+const duelButton = () => {
+  const { show: s } = duel, mine = () => (state.duel?.date === s.date ? state.duel : null);
+  return h('button.main-button', {
+    type: 'button',
+    onclick: () => {
+      const counts = s.rounds.map((r) => r.questions.length);
+      match = {
+        rounds: s.rounds, counts, tag: (round) => T.roundOf(round + 1, counts.length), quit: home,
+        finish: () => {
+          state = finishDuel(state, s.date, dayOf(s, mine().results, counts), show.date, CONFIG.challengeDays);
+          save(state);
+          duelResults();
+        },
+        get progress() { return mine() ?? (state.duel = { date: s.date, results: [] }); },
+      };
+      resume();
+    },
+  }, mine() ? T.resume : T.duelPlay);
+};
 const menuButton = (text = T.pick) => h('button.second-button', { type: 'button', onclick: menu }, text);
 
 // Starts, or carries on where the player left.
@@ -323,13 +368,14 @@ async function play(round, index) {
 }
 
 /* ---------- end ---------- */
-function finish() {
-  const { results: marks } = state.progress;
+function dayOf(s, marks, counts) {
   const { rounds, total } = tally(marks, counts);
-  state = finishDay(state, show.date, {
-    score: total,
-    rounds: show.rounds.map((r, i) => ({ family: r.family, points: rounds[i], marks: marks[i].map((m) => +(m > 0)) })),
-  });
+  return { score: total, rounds: s.rounds.map((r, i) => ({ family: r.family, points: rounds[i], marks: marks[i].map((m) => +(m > 0)) })) };
+}
+
+function finish() {
+  if (notice) closeChallenge(); // it has been read
+  state = finishDay(state, show.date, dayOf(show, state.progress.results, counts));
   save(state);
   results();
 }
@@ -346,36 +392,64 @@ function scoreLines(score) {
     h('p.verdict', T.verdict(score))];
 }
 
+// The score of a show; next to the friend's when there is a challenge.
+function scoreCard(s, day) {
+  const vs = duel?.show === s ? duel : null;
+  const copied = h('p.copied', { role: 'status' });
+  const text = shareText(day, s.number, vs ? T.shareBackLine(day.score, vs.score) : T.shareLine, challengeLink(location.origin + location.pathname, s.number, day));
+  const good = (marks) => marks.filter(Boolean).length;
+  const gap = vs && day.score - vs.score;
+  return h('section.score-card',
+    h('p.eyebrow', `${T.showNumber(s.number)}, ${T.date(s.date)}`),
+    h('h1', !vs ? T.fullTime : gap > 0 ? T.duelWin : gap === 0 ? T.duelTie : gap > -100 ? T.duelLose : T.duelLost),
+    ...(vs ? [h('div.panel.versus',
+      h('div.duel-score',
+        h('div', { html: kik(gap > 0 ? 'cheer' : gap === 0 ? 'happy' : 'shocked') }),
+        h('p', h('b', String(day.score)), h('span', T.you)),
+        h('i', '–'),
+        h('p', h('b', String(vs.score)), h('span', T.friend)),
+        h('div', { html: grip(gap > 0 ? 'panicked' : gap === 0 ? 'grumpy' : 'smug') })),
+      h('ul', day.rounds.map((r, i) => h('li',
+        h('b', { 'aria-label': T.marks(good(r.marks), r.marks.length) }, `${good(r.marks)}/${r.marks.length}`),
+        h('span', T.rounds[r.family].name),
+        h('b', { 'aria-label': T.friendMarks(good(vs.marks[i]), r.marks.length) }, `${good(vs.marks[i])}/${r.marks.length}`)))))]
+      : [...scoreLines(day.score), h('ul.rounds', day.rounds.map((r) => h('li',
+        h('span.label', T.rounds[r.family].name),
+        marksRow(r.marks),
+        h('span.pts', T.points(r.points)))))]),
+    h('button.main-button', {
+      type: 'button',
+      onclick: async () => {
+        const how = await share(text, T.shareTitle(s.number, day.score));
+        if (how === 'cancelled') return;
+        state.sent = [...new Set([...(state.sent ?? []), s.number])].slice(-20); // to know this link again if the player opens it
+        save(state);
+        if (how === 'copied') copied.textContent = T.copied;
+        if (how === 'failed') {
+          const box = h('textarea.share-text', { readonly: true, rows: 9 });
+          box.value = text;
+          copied.replaceChildren(T.copyFailed, box);
+          box.select();
+        }
+      },
+    }, vs ? T.shareBack : T.share),
+    copied);
+}
+
+// The end of a friend's older show: the score of the day stays apart.
+function duelResults() {
+  const s = duel.show;
+  screen('results', topBar(), scoreCard(s, played(s)), h('section.after', todayButton('main'), menuButton()));
+}
+
 function results() {
   const day = state.days[show.date], streak = streakOn(state, show.date);
-  const copied = h('p.copied', { role: 'status' });
-  const text = shareText(day, show.number, location.origin + location.pathname);
   const clock = h('b.clock', { role: 'timer' });
   const nextBox = h('div.next-show', h('span', T.nextShow), clock);
   screen('results',
     topBar(),
-    h('section.score-card',
-      h('p.eyebrow', `${T.showNumber(show.number)}, ${T.date(show.date)}`),
-      h('h1', T.fullTime),
-      ...scoreLines(day.score),
-      h('ul.rounds', day.rounds.map((r) => h('li',
-        h('span.label', T.rounds[r.family].name),
-        marksRow(r.marks),
-        h('span.pts', T.points(r.points))))),
-      h('button.main-button', {
-        type: 'button',
-        onclick: async () => {
-          const how = await share(text, T.shareTitle(show.number, day.score));
-          if (how === 'copied') copied.textContent = T.copied;
-          if (how === 'failed') {
-            const box = h('textarea.share-text', { readonly: true, rows: 7 });
-            box.value = text;
-            copied.replaceChildren(T.copyFailed, box);
-            box.select();
-          }
-        },
-      }, T.share),
-      copied),
+    notice ? h('p.notice', { role: 'status' }, notice) : null,
+    scoreCard(show, day),
     h('section.after',
       menuButton(),
       nextBox,
@@ -435,6 +509,7 @@ function locker() {
       onclick: () => {
         state = erase();
         ofToday();
+        notice = null;
         delete document.documentElement.dataset.motion;
         paintLook(Object.keys(THEMES)[0]);
         home();
@@ -491,4 +566,5 @@ if (view) {
   document.addEventListener('focusout', () => setTimeout(fit, 50));
 }
 
+addEventListener('hashchange', () => location.reload()); // a challenge opened in a tab where the game was already running
 start();

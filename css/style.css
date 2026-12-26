@@ -285,6 +285,9 @@ h1, h2, .logo { font-family: var(--title); font-weight: 1000; letter-spacing: -.
 .verdict { color: var(--yellow); text-align: center; }
 .rounds { width: 100%; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 18px; padding: 4px 14px; }
 .rounds li { display: grid; grid-template-columns: 1fr auto 68px; gap: 10px; align-items: center; min-height: 48px; }
+.versus ul { margin-top: 8px; } .versus li { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; min-height: 40px; text-align: center; border-top: 2px solid var(--shade); } .versus li b { font-weight: 1000; font-variant-numeric: tabular-nums; }
+.notice { width: 100%; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 18px; padding: 10px 16px; text-align: center; text-wrap: balance; }
+.ticket h2 { font-size: 24px; line-height: 1.15; text-wrap: balance; }
 .rounds li + li { border-top: 2px solid var(--shade); }
 .label { font-weight: 800; } .pts { text-align: right; font-variant-numeric: tabular-nums; }
 .marks { display: flex; gap: 3px; align-items: center; } .marks .kik { height: 24px; } .marks .grip { height: 30px; }
@@ -369,6 +372,7 @@ h1, h2, .logo { font-family: var(--title); font-weight: 1000; letter-spacing: -.
   .slot { width: 42px; height: 50px; font-size: 29px; } .spell .flag { width: min(58%, 280px, 32vh); }
   .duels { gap: 22px; padding: 6px; } .country { font-size: 25px; }
   .results { max-width: 1040px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px 48px; align-content: center; align-items: center; }
+  .results .notice { grid-column: 1 / -1; max-width: 560px; justify-self: center; }
   .results .top { grid-column: 1 / -1; justify-self: center; }
   .home, .intro, .locker { max-width: 640px; }
 }

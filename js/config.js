@@ -3,6 +3,7 @@ export const CONFIG = {
   firstShow: '2026-12-23', // show #1 (UTC)
   roundsPerShow: 3,
   maxScore: 1000,
+  challengeDays: 7, // a challenge link can be played for this many days after its show
   // Share of a question's points given for being right; the rest is for speed.
   basePart: 0.6,
   // Each wrong try multiplies the points of the question by this.

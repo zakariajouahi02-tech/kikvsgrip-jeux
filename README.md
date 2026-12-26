@@ -11,6 +11,7 @@ Site statique, sans compilation : `npm start`, puis http://localhost:8080. En lo
 | Tous les textes (à traduire plus tard) | `js/text.js` |
 | Les 3 thèmes au choix (Day, Night, Street) | couleurs en haut de `css/style.css`, décors dans `assets/themes/`, liste dans `js/config.js` et `js/theme.js` |
 | Page du joueur « My locker » (chiffres, thème, effacer) | `locker()` dans `js/main.js`, totaux dans `js/storage.js`. Tout reste dans le navigateur |
+| Défi à un ami (`#vs=...` dans le lien : show, score, bonnes et mauvaises réponses, aucun nom) | `js/challenge.js`. Valide 7 jours (`challengeDays`) |
 | Réglages : durées, essais, points | `js/config.js` |
 | Tirage du show du jour | `js/show.js` |
 | Les 5 jeux | `js/rounds.js` |

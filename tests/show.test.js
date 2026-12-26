@@ -5,9 +5,10 @@ import { CONFIG, FAMILIES, THEMES } from '../js/config.js';
 import { buildShow, buildExtras, fairPair, utcDate, msToNextShow } from '../js/show.js';
 import { assertClean } from '../js/guard.js';
 import { questionScore, speedOf, tally } from '../js/score.js';
-import { finishDay, addMarks, streakOn, weekOf } from '../js/storage.js';
+import { finishDay, finishDuel, addMarks, streakOn, weekOf } from '../js/storage.js';
 import { searcher } from '../js/search.js';
 import { shareText } from '../js/share.js';
+import { challengeLink, readChallenge, marksByRound, isSame, dateOfShow } from '../js/challenge.js';
 import { T } from '../js/text.js';
 
 const root = new URL('..', import.meta.url);
@@ -32,7 +33,7 @@ test('no excluded country in ten years of shows, in the data, the flags or the t
   const files = readdirSync(new URL('assets/flags', root)).filter((f) => f.endsWith('.svg')).map((f) => f.replace('.svg', ''));
   assert.deepEqual(files.sort(), [...countries.map((c) => c.code), ...Object.keys(football.nations)].sort());
   assertClean({ players: football.players, nations: football.nations }, excluded, 'players.json');
-  for (const f of ['index.html', 'js/text.js', 'js/share.js', 'js/rounds.js', 'js/main.js']) assertClean(read(f), excluded, f);
+  for (const f of ['index.html', 'js/text.js', 'js/share.js', 'js/challenge.js', 'js/rounds.js', 'js/main.js']) assertClean(read(f), excluded, f);
 });
 
 test('the guard refuses an excluded country by code or by name', () => {
@@ -191,10 +192,51 @@ test('search: other names, accents, and nothing for excluded countries', () => {
 
 test('shared text gives no answer away', () => {
   const day = { score: 742, rounds: shows[0].rounds.map((r) => ({ family: r.family, marks: r.questions.map((_, i) => i % 2) })) };
-  const text = shareText(day, 1, 'https://example.com/');
+  const text = shareText(day, 1, T.shareLine, challengeLink('https://example.com/', 1, day));
   countries.forEach((c) => assert.ok(!text.toLowerCase().includes(c.name.toLowerCase()), c.name));
   football.players.forEach((p) => assert.ok(!text.includes(p.name), p.name));
   assert.match(text, /742\/1000/);
+});
+
+test('challenge link: the friend gets the same show, score and marks', () => {
+  shows.slice(0, 400).forEach((s, i) => {
+    const rounds = s.rounds.map((r, k) => ({ family: r.family, marks: r.questions.map((_, q) => +((i * 7 + k * 3 + q * 5) % 4 > 0)) }));
+    const day = { score: (i * 37) % 1000 + 1, rounds };
+    if (!rounds.some((r) => r.marks.includes(1))) day.score = 0;
+    const link = challengeLink('https://example.com/', s.number, day);
+    const c = readChallenge(new URL(link).hash, s.date);
+    assert.deepEqual([c.number, c.date, c.score], [s.number, s.date, day.score]);
+    assert.deepEqual(marksByRound(c.marks, s.rounds), rounds.map((r) => r.marks));
+    assert.ok(isSame(day, c) && !isSame({ ...day, score: day.score - 1 }, c));
+    assert.equal(marksByRound(c.marks.slice(1), s.rounds), null);
+    assert.ok(link.length < 60, link);
+  });
+  const none = { score: 0, rounds: [{ marks: [0, 0, 0] }] };
+  assert.deepEqual(readChallenge(new URL(challengeLink('https://example.com/', 4, none)).hash, '2026-12-26').marks, [0, 0, 0]);
+});
+
+test('challenge link: old, future and damaged ones are refused', () => {
+  const day = { score: 812, rounds: [{ marks: [1, 1, 0] }, { marks: [1, 0, 1] }, { marks: [1, 1, 1, 0, 1] }] };
+  const { hash } = new URL(challengeLink('https://example.com/', 10, day)), at = (n) => dateOfShow(n);
+  assert.equal(at(1), CONFIG.firstShow);
+  assert.equal(readChallenge('', at(10)), null);
+  assert.equal(readChallenge('#other', at(10)), null);
+  for (const n of [10, 11, 10 + CONFIG.challengeDays]) assert.equal(readChallenge(hash, at(n)).score, 812, `day ${n}`);
+  for (const n of [9, 11 + CONFIG.challengeDays, 400]) assert.deepEqual(readChallenge(hash, at(n)), { gone: true }, `day ${n}`);
+  for (const bad of ['#vs=', '#vs=10', hash.slice(0, -1), hash + '0', hash.replace('812', '912'), hash.replace('#vs=10', '#vs=11'), '#vs=<img src=x>', '#vs=' + '9'.repeat(5000)])
+    assert.deepEqual(readChallenge(bad, at(10)), { gone: true }, bad.slice(0, 40));
+  const cheat = { ...day, score: 1001 };
+  assert.deepEqual(readChallenge(new URL(challengeLink('https://example.com/', 10, cheat)).hash, at(10)), { gone: true });
+});
+
+test('a friend’s older show counts for the games, not for the week or the streak', () => {
+  const day = { score: 700, rounds: [{ family: 'reveal', points: 700, marks: [1, 1, 0] }] };
+  let state = finishDay({ days: {}, streak: { count: 0, last: null }, progress: null }, '2027-01-10', day);
+  state = finishDuel({ ...state, duel: { date: '2027-01-08', results: [] }, duels: { '2026-12-30': day } }, '2027-01-08', day, '2027-01-10', 7);
+  assert.deepEqual(Object.keys(state.duels), ['2027-01-08']);
+  assert.equal(state.duel, null);
+  assert.deepEqual(state.total, { shows: 1, points: 700, best: 700, streak: 1, games: { reveal: [4, 6] } });
+  assert.equal(weekOf(state, '2027-01-10').total, 700);
 });
 
 test('every local file named in the page exists', () => {

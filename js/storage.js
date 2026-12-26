@@ -52,6 +52,15 @@ export function save(state) {
   try { localStorage.setItem(KEY, memory); } catch { /* private mode */ }
 }
 
+// A show from another day, played because a friend sent it: it counts in the numbers of each game,
+// but not in the week, the streak or the shows of the day.
+export function finishDuel(state, date, result, today, keepDays) {
+  const oldest = shift(today, -keepDays);
+  const duels = Object.fromEntries(Object.entries({ ...state.duels, [date]: result }).filter(([d]) => d >= oldest));
+  const games = result.rounds.reduce((g, r) => addMarks(g, r.family, r.marks), state.total.games);
+  return { ...state, duels, duel: null, total: { ...state.total, games } };
+}
+
 export function finishDay(state, date, result) {
   if (state.days[date]) return state;
   const s = state.streak;

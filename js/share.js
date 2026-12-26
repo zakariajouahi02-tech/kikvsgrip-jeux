@@ -1,14 +1,15 @@
 // Spoiler-free result: a ball for each goal, a glove for each save.
 const ICON = { reveal: '🏁', equation: '🔢', letters: '🔤', bigger: '🗺️', player: '👤' };
 
-export function shareText(day, number, url) {
+export function shareText(day, number, line, link) {
   return [
     `Kik vs Grip, show #${number}`,
     `${day.score}/1000`,
     '',
     ...day.rounds.map((r) => `${ICON[r.family]} ${r.marks.map((m) => (m ? '⚽' : '🧤')).join('')}`),
     '',
-    url,
+    line,
+    link,
   ].join('\n');
 }
 
