@@ -4,19 +4,20 @@ Every club and every national team must be found in two sources, the Wikipedia i
 Clubs of an excluded country are refused. Positions: Wikipedia; Wikidata's is only compared.
     python3 tools/build_players.py
 """
+from concurrent.futures import ThreadPoolExecutor
 import datetime, hashlib, json, pathlib, re, sys, tempfile, time, unicodedata, urllib.parse, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXCLUDED = json.loads((ROOT / 'data/excluded.json').read_text())
 COUNTRIES = {c['code']: c['name'] for c in json.loads((ROOT / 'data/countries.json').read_text())['countries']}
-HOME_NATIONS = {'gb-eng': 'England', 'gb-wls': 'Wales'}  # football nations that are not in countries.json
+HOME_NATIONS = {'gb-eng': 'England', 'gb-wls': 'Wales', 'gb-sct': 'Scotland'}  # football nations that are not in countries.json
 POSITIONS = {'G': 'Goalkeeper', 'D': 'Defender', 'M': 'Midfielder', 'F': 'Forward'}
 WORDS = {'G': ['goalkeeper'], 'D': ['back', 'defender', 'sweeper'], 'M': ['midfield', 'playmaker', 'wing half', 'centerhalf'],
          'F': ['forward', 'striker', 'wing', 'attacker']}
 # Same club, other name (a renamed club, or its name in the local language).
 SAME = {'New York Red Bulls': ['Red Bull New York'], 'Delhi Dynamos': ['Odisha'], 'Lyon': ['Olympique Lyonnais', 'OL Lyonnes'],
         'Chicago Red Stars': ['Chicago Stars'], 'Sky Blue FC': ['Gotham'], 'Kyoto Purple Sanga': ['Kyoto Sanga'],
-        'Deportivo La Coruña': ['Deportivo de A Coruña'], 'Rennes': ['Stade Rennais']}
+        'Deportivo La Coruña': ['Deportivo de A Coruña', 'Deportivo A Coruña', 'Deportivo de La Coruña'], 'Rennes': ['Stade Rennais']}
 NATION_NAMES = {'us': ['United States'], 'cz': ['Czech'], 'de': ['Germany'], 'kr': ['South Korea', 'Korea Republic'], 'ca': ['Canad']}
 
 
@@ -74,15 +75,17 @@ def infobox(text):
         else:
             j += 1
     box = re.sub(r'<ref[^>]*/>|<ref.*?</ref>|<!--.*?-->', '', text[max(i, 0):j], flags=re.S)
+    box = re.sub(r' \| *(?=(?:club|cap|goal|year|national|youth)\w* *=)', '\n| ', box)  # some pages put several fields on one line
     return {m[1]: m[2].strip() for m in re.finditer(r'\n\s*\|\s*(\w+)\s*=[ \t]*(.*?)(?=\n\s*\|\s*\w+\s*=|\n\s*\}\}\s*\Z|\Z)', box, flags=re.S)}
 
 
 rows = [[x.strip() for x in l.split('|')] for l in (ROOT / 'tools/players.txt').read_text().splitlines() if l.strip() and l[0] != '#']
 titles = [r[0] for r in rows]
 pages = {}
-for k in range(0, len(titles), 20):
-    r = get('https://en.wikipedia.org/w/api.php?format=json&formatversion=2&redirects=1&action=query&prop=revisions%7Cpageprops&ppprop=wikibase_item'
-            '&rvprop=content&rvslots=main&rvsection=0&titles=' + urllib.parse.quote('|'.join(titles[k:k + 20])))['query']
+urls = ['https://en.wikipedia.org/w/api.php?format=json&formatversion=2&redirects=1&action=query&prop=revisions%7Cpageprops&ppprop=wikibase_item'
+        '&rvprop=content&rvslots=main&rvsection=0&titles=' + urllib.parse.quote('|'.join(titles[k:k + 20])) for k in range(0, len(titles), 20)]
+for r in ThreadPoolExecutor(3).map(get, urls):
+    r = r['query']
     origin = {x['to']: x['from'] for x in r.get('redirects', [])}
     for page in r['pages']:
         if 'revisions' in page:

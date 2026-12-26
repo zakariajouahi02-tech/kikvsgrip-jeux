@@ -286,6 +286,7 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
 @media (max-width: 899px) and (max-height: 700px) {
   .host svg { height: 70px; } .react .face svg { height: 78px; } .choice { min-height: 62px; } .tile { min-height: 54px; }
   .hidden-flag { width: min(100%, 300px, 42vh); }
+  .player-card { padding: 9px 12px; } .player-name { font-size: 21px; } .clubs ol { gap: 2px; } .clubs li { min-height: 23px; padding-block: 2px; }
 }
 
 /* tall phones: use the room */

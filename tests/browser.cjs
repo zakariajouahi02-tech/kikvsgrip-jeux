@@ -44,6 +44,26 @@ async function visible(page, selector, label) {
   ok(r.n && r.bottom <= r.h + 1, `${label}: ${selector} below the fold (${Math.round(r.bottom)} > ${r.h})`);
 }
 
+// Every player of the list is tried in the card, answered or not: names and clubs of all lengths have to fit.
+async function everyPlayer(page, players, selector, label) {
+  const bad = await page.evaluate(({ players, selector }) => {
+    const ol = document.querySelector('.clubs ol'), title = document.querySelector('.player-name');
+    const note = document.querySelector('.game.answered') && [...document.querySelectorAll('.react .bubble *')].find((e) => /^It’s /.test(e.textContent));
+    const kept = [[...ol.childNodes], title.textContent, note?.textContent], out = [];
+    for (const p of players) {
+      if (note) { title.textContent = p.name; note.textContent = `It’s ${p.name}.`; }
+      ol.replaceChildren(...p.clubs.map((c) => { const li = document.createElement('li'); li.className = 'open'; li.textContent = c; return li; }));
+      const end = Math.max(...[...document.querySelectorAll(selector)].map((e) => e.getBoundingClientRect().bottom));
+      if (end > innerHeight + 1) out.push(`${p.name}: ${Math.round(end)} > ${innerHeight}`);
+      if ([title, ...ol.children].some((e) => e.scrollWidth > e.clientWidth + 2)) out.push(`${p.name}: text is cut`);
+    }
+    ol.replaceChildren(...kept[0]); title.textContent = kept[1]; if (note) note.textContent = kept[2];
+    return { out, note: !!note };
+  }, { players, selector });
+  ok(!bad.out.length, `${label}: ${bad.out.length} players do not fit: ${bad.out.slice(0, 12).join(' | ')}`);
+  return bad.note;
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}/kikvsgrip-jeux/`;
@@ -92,6 +112,7 @@ async function visible(page, selector, label) {
           await layout(page, `${f} ${i}`);
           await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel', player: '.guess' }[f], `${f} ${i}`);
           if (i === 0) { await page.waitForTimeout(250); await snap(`${d}-${f}-play`); } // once faded in
+          if (f === 'player' && i === 0) await everyPlayer(page, football.players, '.guess', 'playing');
           if (f === 'player') {
             const box = page.locator('.guess'), p = football.players.find((x) => x.id === q.id);
             const wrong = football.players.filter((x) => x.id !== q.id && x.level === 1).slice(0, 3);
@@ -107,7 +128,8 @@ async function visible(page, selector, label) {
                   const size = page.viewportSize();
                   await box.tap(); await page.setViewportSize({ width: size.width, height: Math.round(size.height * 0.52) });
                   await box.pressSequentially('ma'); await page.waitForTimeout(150);
-                  await layout(page, 'typing a player'); await visible(page, '.guess,.matches li,.player-card', 'typing a player'); await snap(`${d}-player-typing`);
+                  await layout(page, 'typing a player'); await visible(page, '.guess,.matches li,.player-card', 'typing a player');
+                  await everyPlayer(page, football.players, '.guess,.matches li,.player-card', 'typing'); await snap(`${d}-player-typing`);
                   await page.setViewportSize(size);
                 } else { await box.fill('ma'); await snap(`${d}-player-typing`); }
               }
@@ -155,6 +177,7 @@ async function visible(page, selector, label) {
           ok(!!good === !miss, `${f} ${i}: wrong verdict`);
           if (i < 2 && !quick) await page.waitForTimeout(i === 0 && r === 0 ? 300 : 1350);
           await layout(page, `${f} ${i} answered`); await visible(page, '.react .main-button', `${f} ${i} answered`);
+          if (f === 'player' && i === 0) ok(await everyPlayer(page, football.players, '.react .main-button', 'answered'), 'no answer in the bubble');
           if (i < 2) await snap(`${d}-${f}-${good ? 'good' : 'bad'}`);
           const text = await page.evaluate(() => document.body.innerText);
           ok(!names.some((n) => n.test(text)), 'excluded name on screen');
