@@ -120,13 +120,43 @@ export function buildShow(date, countries, excluded, { players, nations }) {
   if (families.includes('bigger')) made.bigger = biggerRound(countries, r, taken);
   if (families.includes('player')) made.player = playerRound(players, day);
   const rounds = families.map((family) => ({ family, questions: made[family] }));
-  const show = { date, number: day + 1, rounds };
+  check(rounds, countries, excluded, { players, nations });
+  return { date, number: day + 1, rounds };
+}
 
+// The games of the menu: one of each family a day, the same for everyone, with other answers than the show of the day.
+export function buildExtras(show, countries, excluded, { players, nations }) {
+  const day = dayIndex(show.date);
+  const r = (family) => rng(`extra:${family}:${show.date}`);
+  const inShow = (family) => show.rounds.filter((x) => x.family === family).flatMap((x) => x.questions);
+  // Other decks than the show's; if a card is already used today, look in the next deck.
+  const fresh = (make, isTaken) => {
+    for (let k = 1; k < 200; k++) {
+      const questions = make(day + k * 100000);
+      if (!questions.some(isTaken)) return questions;
+    }
+    throw new Error('No fresh questions found');
+  };
+  const taken = new Set(['reveal', 'letters', 'bigger'].flatMap(inShow).flatMap((q) => q.codes ?? [q.code]));
+  const use = (questions) => { questions.forEach((q) => (q.codes ?? [q.code]).forEach((c) => taken.add(c))); return questions; };
+  const sums = new Set(inShow('equation').flatMap((q) => q.codes)), ids = new Set(inShow('player').map((q) => q.id));
+  const made = {
+    reveal: use(fresh((d) => revealRound(countries, d, r('reveal')), (q) => taken.has(q.code))),
+    letters: use(lettersRound(countries, day + 100000, r('letters'), taken)),
+    bigger: use(biggerRound(countries, r('bigger'), taken)),
+    equation: fresh((d) => equationRound(countries, d, r('equation')), (q) => q.codes.every((c) => sums.has(c))),
+    player: fresh((d) => playerRound(players, d), (q) => ids.has(q.id)),
+  };
+  const rounds = FAMILIES.map((family) => ({ family, questions: made[family] }));
+  check(rounds, countries, excluded, { players, nations });
+  return rounds;
+}
+
+function check(rounds, countries, excluded, { players, nations }) {
   // Last line of defence: every country is known to the game and none is excluded, by code or by name.
   const names = new Map([...countries.map((c) => [c.code, c.name]), ...Object.entries(nations)]);
   const codes = rounds.flatMap((x) => x.questions.flatMap((q) => q.codes ?? [q.code]));
   codes.forEach((c) => { if (!names.has(c)) throw new Error(`Unknown country "${c}"`); });
   const shown = rounds.filter((x) => x.family === 'player').flatMap((x) => x.questions.map((q) => players.find((p) => p.id === q.id)));
   assertClean({ codes, names: codes.map((c) => names.get(c)), players: shown }, excluded);
-  return show;
 }

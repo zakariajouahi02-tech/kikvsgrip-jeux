@@ -25,7 +25,7 @@ export function finishDay(state, date, result) {
   const count = s.last === shift(date, -1) ? s.count + 1 : 1;
   const oldest = shift(date, -30);
   const days = Object.fromEntries(Object.entries({ ...state.days, [date]: result }).filter(([d]) => d >= oldest));
-  return { days, streak: { count, last: date }, progress: null };
+  return { ...state, days, streak: { count, last: date }, progress: null };
 }
 
 // The streak is still alive if the last show played is today's or yesterday's.

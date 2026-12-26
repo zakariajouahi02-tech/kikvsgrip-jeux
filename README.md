@@ -2,6 +2,8 @@
 
 Jeu web gratuit : 3 manches par jour, les mêmes pour tout le monde (date UTC). Le plan complet est dans `BRIEF.md`.
 
+En plus du show, « Pick your game » laisse choisir parmi les 5 jeux : une partie par jeu et par jour, avec d'autres réponses que celles du show. Ensuite, le jeu invite à regarder les vidéos longues. C'est une invitation, jamais une condition : les règles de YouTube interdisent de récompenser une vue.
+
 Site statique, sans compilation : `npm start`, puis http://localhost:8080. En local seulement, `?date=2027-01-05` joue un autre jour.
 
 | Quoi | Où |

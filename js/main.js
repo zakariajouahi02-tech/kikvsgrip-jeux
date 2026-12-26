@@ -1,8 +1,8 @@
-import { CONFIG } from './config.js';
+import { CONFIG, FAMILIES } from './config.js';
 import { T } from './text.js';
-import { h, picturesReady } from './dom.js';
+import { h, flag, picturesReady } from './dom.js';
 import { kik, grip } from './characters.js';
-import { buildShow, utcDate, msToNextShow } from './show.js';
+import { buildShow, buildExtras, utcDate, msToNextShow } from './show.js';
 import { assertClean } from './guard.js';
 import { searcher } from './search.js';
 import { questionScore, tally } from './score.js';
@@ -15,7 +15,8 @@ const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 // On a developer's machine only: ?date=2027-01-05 plays another day.
 const today = () => (LOCAL && new URLSearchParams(location.search).get('date')) || utcDate();
 
-let show, byCode, search, searchPlayer, playerById, state, counts;
+let show, extras, byCode, search, searchPlayer, playerById, state, counts;
+let match; // what is being played: the show of the day, or one game of the menu
 let leave = () => {}; // stops the timers of the current screen
 
 document.documentElement.lang = T.lang;
@@ -53,9 +54,11 @@ async function start() {
     searchPlayer = searcher(players.map((p) => ({ ...p, code: p.id })));
     search = searcher(countries);
     show = buildShow(today(), countries, excluded, football);
+    extras = buildExtras(show, countries, excluded, football);
     counts = show.rounds.map((r) => r.questions.length);
     state = load();
     if (state.progress?.date !== show.date) state.progress = null;
+    if (state.extra?.date !== show.date) state.extra = { date: show.date, done: {}, progress: {} };
     if (state.days[show.date]) results(); else home();
   } catch (e) {
     console.error(e);
@@ -76,23 +79,98 @@ function home() {
     h('div.ticket',
       h('p.show-number', T.showNumber(show.number), h('span', T.date(show.date))),
       h('p', T.homePitch),
-      h('button.main-button', { type: 'button', onclick: () => (p ? resume() : intro(0)) }, p ? T.resume : T.play)),
+      showButton(),
+      menuButton()),
     played ? week() : null);
 }
 
+const showButton = () => h('button.main-button', {
+  type: 'button',
+  onclick: () => {
+    match = {
+      rounds: show.rounds, counts, tag: (round) => T.roundOf(round + 1, counts.length), quit: home, finish,
+      get progress() { return (state.progress ??= { date: show.date, results: [] }); },
+    };
+    resume();
+  },
+}, state.progress ? T.resume : T.play);
+const menuButton = (text = T.pick) => h('button.second-button', { type: 'button', onclick: menu }, text);
+
+// Starts, or carries on where the player left.
 function resume() {
-  const p = state.progress;
+  const { counts, progress: p } = match;
   const round = p.results.length - 1;
   if (round < 0) return intro(0);
-  if (p.results[round].length >= counts[round]) return round + 1 < counts.length ? intro(round + 1) : finish();
+  if (p.results[round].length >= counts[round]) return round + 1 < counts.length ? intro(round + 1) : match.finish();
   play(round, p.results[round].length);
 }
 
+/* ---------- menu: one go a day at each game ---------- */
+const PICTURES = {
+  reveal: () => [flag('br', ''), h('div.bits', [1, 0, 1, 0, 1, 1].map((on) => h(on ? 'i.on' : 'i')))],
+  equation: () => [flag('fr', ''), h('b', '×'), flag('jp', '')],
+  letters: () => [...'P?RU'].map((l) => h(l === '?' ? 'b.gap' : 'b', l)),
+  bigger: () => [flag('ca', ''), flag('ch', '')],
+  player: () => [h('b', '?'), h('div.lines', h('i'), h('i'), h('i'))],
+};
+
+function menu() {
+  if (today() !== show.date) return location.reload(); // a new day has started
+  const { done, progress } = state.extra, left = FAMILIES.some((f) => !done[f]);
+  screen('menu',
+    h('h1', T.pick),
+    h('p.tagline', left ? T.pickPitch : T.pickDone),
+    h('div.cards', FAMILIES.map((family) => {
+      const t = T.rounds[family], over = done[family];
+      return h(`button.card${over ? '.over' : ''}`, { type: 'button', disabled: !!over, 'data-family': family, onclick: () => pick(family) },
+        h(`span.picture.${family}`, { 'aria-hidden': 'true' }, PICTURES[family]()),
+        h('strong', t.name), h('span.short', t.short),
+        h('span.state', over ? T.doneCard(over.points) : progress[family] ? T.resumeCard : T.playCard));
+    })),
+    videos(),
+    h('button.second-button', { type: 'button', onclick: () => (state.days[show.date] ? results() : home()) }, T.back));
+}
+
+function pick(family) {
+  if (today() !== show.date) return location.reload();
+  const round = extras.find((x) => x.family === family);
+  match = {
+    rounds: [round], counts: [round.questions.length], tag: () => T.pickTag, quit: menu, finish: () => pickResults(family),
+    get progress() { return (state.extra.progress[family] ??= { results: [] }); },
+  };
+  resume();
+}
+
+function pickResults(family) {
+  const { results: marks } = match.progress, { total } = tally(marks, match.counts);
+  state.extra.done[family] = { points: total, marks: marks[0].map((m) => +(m > 0)) };
+  delete state.extra.progress[family];
+  save(state);
+  screen('results',
+    h('section.score-card',
+      h('p.eyebrow', T.rounds[family].name),
+      h('h1', T.fullTime),
+      ...scoreLines(total),
+      h('div.tally', marksRow(state.extra.done[family].marks))),
+    h('section.after',
+      FAMILIES.some((f) => !state.extra.done[f])
+        ? h('button.main-button', { type: 'button', onclick: menu }, T.pickMore)
+        : h('p.verdict', T.pickDone),
+      state.days[show.date] ? null : showButton(),
+      videos(),
+      FAMILIES.some((f) => !state.extra.done[f]) ? null : menuButton(T.back)));
+}
+
+// An invitation, not a condition: YouTube forbids rewarding people for a view.
+const videos = () => h('div.videos',
+  h('h2', T.videosTitle), h('p', T.videosPitch),
+  h('a.second-button', { href: CONFIG.longVideos, target: '_blank', rel: 'noopener' }, T.videos));
+
 /* ---------- round intro ---------- */
 function intro(round) {
-  const { family } = show.rounds[round], t = T.rounds[family];
+  const { family } = match.rounds[round], t = T.rounds[family];
   screen('intro',
-    h('p.eyebrow', T.roundOf(round + 1, counts.length)),
+    h('p.eyebrow', match.tag(round)),
     h('h1.round-name', t.name),
     h('div.presenter', bubble(t.grip, '.down'), h('div', { html: grip('smug', [0, 0.3]) })),
     h('p.how', t.how),
@@ -101,8 +179,8 @@ function intro(round) {
 
 /* ---------- one question ---------- */
 async function play(round, index) {
-  const { family, questions } = show.rounds[round], q = questions[index], t = T.rounds[family], game = ROUNDS[family];
-  const p = (state.progress ??= { date: show.date, results: [] });
+  const { counts } = match, { family, questions } = match.rounds[round], q = questions[index], t = T.rounds[family], game = ROUNDS[family];
+  const p = match.progress;
   p.results[round] ??= [];
   const before = p.now?.round === round && p.now?.index === index ? p.now : { elapsed: 0, wrong: 0 };
 
@@ -112,7 +190,8 @@ async function play(round, index) {
   const stamp = h('div.stamp', { 'aria-hidden': 'true' });
   const goal = h('div.net');
   const controls = h('div.controls');
-  const host = h('div.host', h('div.face', { html: grip('smug', [0.8, 0.3]) }), bubble(t.ask));
+  const quit = h('button.quit', { type: 'button', 'aria-label': T.quit, onclick: () => { pause(); keep(); match.quit(); } }, '✕');
+  const host = h('div.host', h('div.face', { html: grip('smug', [0.8, 0.3]) }), bubble(t.ask), quit);
   const react = h('section.react.idle', { 'aria-live': 'polite' }, h('div.face', { html: kik('determined', [-0.6, 0]) }));
   const dots = questions.map((_, i) => h(`i.dot${i < index ? (p.results[round][i] > 0 ? '.good' : '.bad') : i === index ? '.now' : ''}`));
   const points = h('span.points', T.points(tally(p.results, counts).total));
@@ -155,14 +234,14 @@ async function play(round, index) {
       dots[index].className = `dot ${correct ? 'good' : 'bad'}`;
       say.textContent = '';
       main.classList.add('answered');
-      host.replaceChildren(h('div.face', { html: grip(correct ? 'panicked' : 'smug', [0.8, 0.3]) }), bubble(t.ask));
+      host.replaceChildren(h('div.face', { html: grip(correct ? 'panicked' : 'smug', [0.8, 0.3]) }), bubble(t.ask), quit);
       stamp.className = `stamp ${correct ? 'good' : 'bad'}`;
       stamp.replaceChildren(h('div', { html: correct ? kik('cheer') : grip('smug') }), h('b', correct ? T.goal : T.saved));
       const lines = correct ? T.kikGood : T.kikBad;
       const lastQuestion = index + 1 === questions.length, lastRound = round + 1 === counts.length;
       const next = h('button.main-button', {
         type: 'button',
-        onclick: () => (!lastQuestion ? play(round, index + 1) : lastRound ? finish() : intro(round + 1)),
+        onclick: () => (!lastQuestion ? play(round, index + 1) : lastRound ? match.finish() : intro(round + 1)),
       }, !lastQuestion ? T.next : lastRound ? T.toResults : T.nextRound);
       react.className = `react ${correct ? 'good' : 'bad'}`;
       react.replaceChildren(
@@ -217,9 +296,20 @@ function finish() {
   results();
 }
 
+const marksRow = (marks) => h('span.marks', { role: 'img', 'aria-label': T.marks(marks.filter(Boolean).length, marks.length) }, marks.map((m) => h('i', { html: m ? kik('happy') : grip('smug') })));
+
+function scoreLines(score) {
+  const well = score >= 700, badly = score < 450;
+  return [
+    h('div.scoreline',
+      h('div', { html: kik(well ? 'cheer' : badly ? 'shocked' : 'happy') }),
+      h('p.score', String(score), h('small', T.outOf)),
+      h('div', { html: grip(well ? 'panicked' : badly ? 'smug' : 'grumpy') })),
+    h('p.verdict', T.verdict(score))];
+}
+
 function results() {
   const day = state.days[show.date], streak = streakOn(state, show.date);
-  const well = day.score >= 700, badly = day.score < 450;
   const copied = h('p.copied', { role: 'status' });
   const text = shareText(day, show.number, location.origin + location.pathname);
   const clock = h('b.clock', { role: 'timer' });
@@ -228,14 +318,10 @@ function results() {
     h('section.score-card',
       h('p.eyebrow', `${T.showNumber(show.number)}, ${T.date(show.date)}`),
       h('h1', T.fullTime),
-      h('div.scoreline',
-        h('div', { html: kik(well ? 'cheer' : badly ? 'shocked' : 'happy') }),
-        h('p.score', String(day.score), h('small', T.outOf)),
-        h('div', { html: grip(well ? 'panicked' : badly ? 'smug' : 'grumpy') })),
-      h('p.verdict', T.verdict(day.score)),
+      ...scoreLines(day.score),
       h('ul.rounds', day.rounds.map((r) => h('li',
         h('span.label', T.rounds[r.family].name),
-        h('span.marks', { role: 'img', 'aria-label': T.marks(r.marks.filter(Boolean).length, r.marks.length) }, r.marks.map((m) => h('i', { html: m ? kik('happy') : grip('smug') }))),
+        marksRow(r.marks),
         h('span.pts', T.points(r.points))))),
       h('button.main-button', {
         type: 'button',
@@ -252,9 +338,10 @@ function results() {
       }, T.share),
       copied),
     h('section.after',
+      menuButton(),
       nextBox,
       week(streak),
-      h('a.second-button', { href: CONFIG.youtube, target: '_blank', rel: 'noopener' }, T.subscribe)));
+      h('a.second-button.youtube', { href: CONFIG.youtube, target: '_blank', rel: 'noopener' }, T.subscribe)));
 
   const beat = () => {
     if (today() !== show.date) {

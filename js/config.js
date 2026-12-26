@@ -8,6 +8,7 @@ export const CONFIG = {
   // Each wrong try multiplies the points of the question by this.
   wrongTryFactor: 0.75,
   youtube: 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1',
+  longVideos: 'https://www.youtube.com/@kikvsgrip/videos',
   // limit = seconds to answer, grace = seconds during which speed stays at 100 %.
   reveal: { questions: 3, cols: 6, rows: 4, secondsPerTile: 1, afterLastTile: 10, graceTiles: 5, wrongGuessTiles: 3, tries: 3 },
   equation: { questions: 3, limit: 30, grace: 5 },

@@ -46,7 +46,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
       await p.goto(base + `?date=${opensWith('equation')}`);
-      await p.locator('.main-button').tap(); await p.locator('.intro .main-button').tap();
+      await p.locator('.home .main-button').tap(); await p.locator('.intro .main-button').tap();
       await p.waitForSelector('.net:not(.loading)');
       const hide = (v) => p.evaluate((x) => { Object.defineProperty(document, 'hidden', { value: x, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
       const width = () => p.evaluate(() => document.querySelector('.timer i').style.transform);
@@ -61,14 +61,14 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
       await p.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
-      await p.goto(base); await p.locator('.main-button').tap(); await p.waitForSelector('.intro');
+      await p.goto(base); await p.locator('.home .main-button').tap(); await p.waitForSelector('.intro');
       ok(true, 'playable when storage is blocked');
       await c.close();
     },
     // sideways: nothing cut, page scrolls
     async () => {
       const c = await b.newContext({ ...phone, viewport: { width: 750, height: 342 } }), p = await c.newPage();
-      await p.goto(base + `?date=${opensWith('equation')}`); await p.locator('.main-button').tap(); await p.locator('.intro .main-button').tap(); await p.waitForSelector('.net:not(.loading)');
+      await p.goto(base + `?date=${opensWith('equation')}`); await p.locator('.home .main-button').tap(); await p.locator('.intro .main-button').tap(); await p.waitForSelector('.net:not(.loading)');
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways: no sideways scroll');
       await p.locator('.choice').first().scrollIntoViewIfNeeded(); await p.locator('.choice').first().tap(); await p.locator('.react .main-button').tap();
       ok(true, 'sideways: playable');

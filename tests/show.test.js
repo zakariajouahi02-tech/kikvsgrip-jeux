@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { CONFIG, FAMILIES } from '../js/config.js';
-import { buildShow, fairPair, utcDate, msToNextShow } from '../js/show.js';
+import { buildShow, buildExtras, fairPair, utcDate, msToNextShow } from '../js/show.js';
 import { assertClean } from '../js/guard.js';
 import { questionScore, speedOf, tally } from '../js/score.js';
 import { finishDay, streakOn, weekOf } from '../js/storage.js';
@@ -198,4 +198,30 @@ test('shared text gives no answer away', () => {
 
 test('every local file named in the page exists', () => {
   for (const [, f] of read('index.html').matchAll(/(?:href|src)="([^":]+)"/g)) assert.ok(existsSync(new URL(f, root)), f);
+});
+
+test('games of the menu: five a day, clean, never the answers of the show, ten years', () => {
+  const recent = [];
+  let back = 0;
+  shows.forEach((s) => {
+    const rounds = buildExtras(s, countries, excluded, football);
+    assert.deepEqual(rounds.map((r) => r.family), FAMILIES);
+    rounds.forEach((r) => assert.equal(r.questions.length, CONFIG[r.family].questions));
+    const of = (list, f) => list.filter((r) => r.family === f).flatMap((r) => r.questions);
+    const named = [...s.rounds, ...rounds].filter((r) => ['reveal', 'letters', 'bigger'].includes(r.family)).flatMap((r) => r.questions.flatMap((q) => q.codes ?? [q.code]));
+    assert.equal(new Set(named).size, named.length, s.date);
+    named.forEach((c) => assert.ok(!excluded.codes.includes(c)));
+    const ids = [...of(s.rounds, 'player'), ...of(rounds, 'player')].map((q) => q.id);
+    assert.equal(new Set(ids).size, ids.length, s.date);
+    const today = of(rounds, 'reveal').map((q) => q.code);
+    if (today.some((c) => recent.slice(-3).flat().includes(c))) back += 1;
+    recent.push(today);
+  });
+  assert.ok(back / DAYS < 0.15, `hidden flags back within 3 days: ${back}`);
+  assert.deepEqual(buildExtras(shows[5], countries, excluded, football), buildExtras(shows[5], [...countries].reverse(), excluded, football));
+});
+
+test('finishing the show keeps the games of the menu', () => {
+  const state = { days: {}, streak: { count: 0, last: null }, progress: {}, extra: { date: '2026-12-26', done: { reveal: { points: 5 } } } };
+  assert.equal(finishDay(state, '2026-12-26', { score: 1 }).extra.done.reveal.points, 5);
 });

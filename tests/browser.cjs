@@ -47,7 +47,7 @@ async function visible(page, selector, label) {
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}/kikvsgrip-jeux/`;
-  const { buildShow } = await import(path.join(root, 'js/show.js'));
+  const { buildShow, buildExtras } = await import(path.join(root, 'js/show.js'));
   const { countries } = JSON.parse(fs.readFileSync(path.join(root, 'data/countries.json')));
   const excluded = JSON.parse(fs.readFileSync(path.join(root, 'data/excluded.json')));
   const football = JSON.parse(fs.readFileSync(path.join(root, 'data/players.json')));
@@ -72,7 +72,8 @@ async function visible(page, selector, label) {
     const touch = name !== 'computer';
     const press = (l) => (touch ? l.tap() : l.click());
 
-    for (const [d, date] of days.entries()) {
+    for (const [day, date] of days.entries()) {
+      let d = day;
       const perfect = d === 0;
       const show = buildShow(date, countries, excluded, football);
       await page.goto(`${base}?date=${date}`);
@@ -80,14 +81,14 @@ async function visible(page, selector, label) {
       await page.evaluate(() => document.fonts.ready);
       await layout(page, 'home'); await visible(page, '.main-button', 'home'); await snap(`${d}-home`);
       await press(page.locator('.main-button'));
-      for (const [r, round] of show.rounds.entries()) {
-        const f = round.family;
+      const playRound = async (round, r) => {
+        const f = round.family, quick = d === 'menu';
         await page.waitForSelector('.intro');
         await layout(page, 'intro ' + f); await visible(page, '.main-button', 'intro ' + f); await snap(`${d}-${f}-intro`);
         await press(page.locator('.intro .main-button'));
         for (const [i, q] of round.questions.entries()) {
           await page.waitForSelector(`.game[data-family=${f}] .net:not(.loading)`);
-          const miss = !perfect && i === 1; // on the second day, the second question of each round is missed
+          const miss = !perfect && i === 1 && f !== 'reveal'; // on the second day, the second question of each round is missed
           await layout(page, `${f} ${i}`);
           await visible(page, { reveal: '.guess', equation: '.choice', letters: '.tile', bigger: '.duel', player: '.guess' }[f], `${f} ${i}`);
           if (i === 0) { await page.waitForTimeout(250); await snap(`${d}-${f}-play`); } // once faded in
@@ -152,27 +153,29 @@ async function visible(page, selector, label) {
           await page.waitForSelector('.game.answered');
           const good = await page.locator('.react.good').count();
           ok(!!good === !miss, `${f} ${i}: wrong verdict`);
-          if (i < 2) await page.waitForTimeout(i === 0 && r === 0 ? 300 : 1350);
+          if (i < 2 && !quick) await page.waitForTimeout(i === 0 && r === 0 ? 300 : 1350);
           await layout(page, `${f} ${i} answered`); await visible(page, '.react .main-button', `${f} ${i} answered`);
           if (i < 2) await snap(`${d}-${f}-${good ? 'good' : 'bad'}`);
           const text = await page.evaluate(() => document.body.innerText);
           ok(!names.some((n) => n.test(text)), 'excluded name on screen');
           if (r === 1 && i === 0) { // leaving in the middle must not lose or replay anything
             const before = await page.locator('.points').textContent();
+            if (d) { await press(page.locator('.quit')); await page.waitForSelector('.home'); }
             await page.reload(); await page.waitForSelector('.home');
             await press(page.locator('.main-button')); await page.waitForSelector('.game');
             ok((await page.locator('.points').textContent()) === before, 'points lost after reload');
             ok((await page.locator('.dot.good').count()) === 1, 'question replayed after reload');
           } else if (touch) await press(page.locator('.react .main-button')); else await page.keyboard.press('Enter');
         }
-      }
+      };
+      for (const [r, round] of show.rounds.entries()) await playRound(round, r);
       await page.waitForSelector('.results');
       const total = parseInt(await page.locator('.score').textContent(), 10);
       const sum = (await page.locator('.pts').allTextContents()).reduce((a, t) => a + parseInt(t, 10), 0);
       ok(total === sum && total > (perfect ? 850 : 400) && total <= 1000, `score ${total}, rounds ${sum}`);
       await layout(page, 'results'); await page.waitForTimeout(100);
       await page.screenshot({ path: path.join(shots, `${name}-${d}-results.png`), fullPage: true });
-      ok((await page.locator('.second-button').getAttribute('href')) === 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1', 'YouTube link');
+      ok((await page.locator('.youtube').getAttribute('href')) === 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1', 'YouTube link');
       if (!touch) {
         await page.locator('.score-card .main-button').click();
         await page.waitForSelector('.copied:not(:empty)');
@@ -181,6 +184,39 @@ async function visible(page, selector, label) {
         if (d) console.log(t);
       }
       await page.reload(); await page.waitForSelector('.results'); // no second try the same day
+      if (day) { // the menu: one go at each game
+        d = 'menu';
+        await press(page.locator('.after .second-button').first()); await page.waitForSelector('.menu');
+        const extras = buildExtras(show, countries, excluded, football);
+        ok((await page.locator('.card:not(:disabled)').count()) === 5, 'five games to pick');
+        for (const [k, round] of extras.entries()) {
+          await layout(page, `menu ${k}`);
+          if (k === 0 || k === 2) { await page.evaluate(() => scrollTo(0, 0)); await page.screenshot({ path: path.join(shots, `${name}-menu-${k}.png`), fullPage: true }); }
+          await press(page.locator(`.card[data-family=${round.family}]`));
+          if (k === 1) { // stop in the middle, then carry on
+            await press(page.locator('.intro .main-button')); await page.waitForSelector('.net:not(.loading)');
+            await press(page.locator('.choice').first()); await page.waitForSelector('.answered');
+            await press(page.locator('.react .main-button')); await page.waitForSelector('.game:not(.answered)');
+            await press(page.locator('.quit')); await page.waitForSelector('.menu');
+            ok(/Keep playing/.test(await page.locator('.card[data-family=equation]').innerText()), 'game to carry on');
+            await press(page.locator('.card[data-family=equation]'));
+            for (let i = 1; i < 3; i++) {
+              await page.waitForSelector('.game:not(.answered) .net:not(.loading)');
+              ok((await page.locator('.dot.now').count()) === 1, 'dots');
+              await press(page.locator('.choice').first()); await page.waitForSelector('.answered');
+              await press(page.locator('.react .main-button'));
+            }
+          } else await playRound(round, 9);
+          await page.waitForSelector('.results');
+          await layout(page, 'menu results ' + k); await page.screenshot({ path: path.join(shots, `${name}-menu-results.png`), fullPage: true });
+          ok((await page.locator('.videos a').getAttribute('href')) === 'https://www.youtube.com/@kikvsgrip/videos', 'long videos link');
+          if (k === 4) { await press(page.locator('.after > .second-button')); await page.waitForSelector('.menu'); }
+          await page.reload(); await page.waitForSelector('.results');
+          await press(page.locator('.after .second-button').first()); await page.waitForSelector('.menu');
+          ok((await page.locator('.card:disabled').count()) === k + 1, 'a finished game cannot be played again');
+        }
+        ok(/tomorrow/.test(await page.locator('.tagline').textContent()), 'all played');
+      }
       console.log(`${name}: ${date} (${show.rounds.map((x) => x.family).join(', ')}) score ${total}`);
     }
     ok(!errors.length, `${name}: ${errors.join('\n')}`);

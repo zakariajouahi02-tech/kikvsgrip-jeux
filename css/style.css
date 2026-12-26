@@ -78,6 +78,30 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
 .show-number { font: 400 26px/1 var(--title); padding-top: 4px; }
 .show-number span { margin-left: .5em; font: 600 19px/1 'Barlow SC', Arial, sans-serif; }
 
+/* ---------- menu ---------- */
+.menu { gap: 14px; text-align: center; }
+.menu h1 { color: var(--yellow); font-size: clamp(38px, 11.5vw, 60px); padding-top: 6px; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }
+.menu .tagline { font-size: 21px; margin-top: -4px; }
+.cards { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-bottom: 5px; }
+.card { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 9px 10px; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 16px; box-shadow: 0 5px 0 var(--ink); line-height: 1.15; }
+.card:last-child { grid-column: 1 / -1; }
+.card:not(:disabled):active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+@media (hover: hover) { .card:not(:disabled):hover { background: #fff3c4; } }
+.card strong { font: 400 20px/1 var(--title); padding-top: 5px; }
+.card .short { font-size: 16px; text-wrap: balance; }
+.card .state { margin-top: auto; background: var(--yellow); border-radius: 8px; padding: 3px 12px; font-weight: 800; }
+.card.over { background: #dfe5ee; } .card.over .state { background: var(--lime); } .card.over .picture { opacity: .55; }
+.picture { position: relative; width: 100%; height: 76px; display: flex; align-items: center; justify-content: center; gap: 7px; background: var(--navy); border-radius: 9px; overflow: hidden; color: #fff; }
+.picture .flag { width: 58px; border-radius: 6px; } .picture b { font: 400 30px/1 var(--title); padding-top: 5px; color: var(--yellow); }
+.picture.reveal .flag { width: 80px; } .picture .bits { position: absolute; width: 80px; height: 60px; display: grid; grid-template: 1fr 1fr / repeat(3, 1fr); }
+.bits .on { background: var(--navy); box-shadow: inset 0 0 0 1px #46557f; }
+.picture.letters { gap: 4px; } .picture.letters b { width: 28px; height: 36px; padding-top: 6px; font-size: 22px; background: var(--paper); color: var(--ink); border-radius: 5px; } .picture.letters .gap { background: var(--yellow); }
+.picture.bigger { align-items: flex-end; padding-bottom: 9px; } .picture.bigger .flag + .flag { width: 32px; border-width: 2px; }
+.picture.player b { font-size: 50px; } .lines { display: grid; gap: 6px; } .lines i { width: 74px; height: 12px; border-radius: 4px; background: #fff; } .lines i + i { background: #46557f; }
+.videos { width: 100%; background: var(--paper); border: var(--line) solid var(--ink); border-radius: 18px; padding: 14px 16px 19px; display: grid; gap: 8px; justify-items: center; text-align: center; }
+.videos h2 { font-size: 23px; padding-top: 3px; } .videos p { text-wrap: balance; } .videos .second-button { background: var(--yellow); }
+.tally { background: var(--paper); border: var(--line) solid var(--ink); border-radius: 14px; padding: 7px 14px; }
+
 /* ---------- round intro ---------- */
 .intro { justify-content: safe center; gap: 16px; text-align: center; }
 .round-name { color: var(--yellow); font-size: clamp(42px, 13vw, 68px); }
@@ -100,6 +124,7 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
 .host { width: 100%; display: flex; align-items: center; gap: 16px; }
 .host .face { flex: none; } .host svg { height: 92px; }
 .host .bubble { font-size: 19px; line-height: 1.15; }
+.quit { flex: none; align-self: flex-start; margin-left: auto; width: 44px; height: 44px; font-weight: 800; font-size: 20px; line-height: 1; color: #fff; background: var(--navy); border: 3px solid var(--ink); border-radius: 12px; }
 
 /* the stage: flags are big stickers, white edge, black frame, like in the videos */
 .goal { position: relative; width: 100%; }
@@ -273,6 +298,8 @@ h1, h2, .logo { font-family: var(--title); font-weight: 400; line-height: 1; tex
   .game {
     max-width: 1180px; display: grid; grid-template-columns: 230px minmax(0, 1fr) 270px; grid-template-rows: auto auto auto auto 1fr; gap: 12px 36px; align-items: start; padding-top: 26px;
   }
+  .quit { position: fixed; top: 26px; left: 26px; }
+  .menu { max-width: 900px; } .cards { grid-template-columns: repeat(5, 1fr); } .card:last-child { grid-column: auto; }
   .bar, .timer { grid-column: 2; } .bar h1 { font-size: 26px; }
   .host { grid-column: 1; grid-row: 3 / 6; flex-direction: column-reverse; gap: 20px; }
   .host svg { height: 330px; } .host .bubble { font-size: 23px; text-align: center; }
