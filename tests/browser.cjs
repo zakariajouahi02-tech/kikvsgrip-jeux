@@ -127,7 +127,13 @@ async function everyPlayer(page, players, selector, label) {
       const playRound = async (round, r) => {
         const f = round.family, quick = d === 'menu';
         await page.waitForSelector('.intro');
-        await layout(page, 'intro ' + f); await visible(page, '.main-button', 'intro ' + f); await snap(`${d}-${f}-intro`);
+        await layout(page, 'intro ' + f); await visible(page, '.main-button,.second-button', 'intro ' + f); await snap(`${d}-${f}-intro`);
+        if (r !== 2) { // changed your mind: back, nothing is lost, and the game can be opened again
+          await press(page.locator('.intro .second-button')); await page.waitForSelector(quick ? '.menu' : '.home');
+          const again = quick ? page.locator(`.card[data-family=${f}]`) : page.locator('.ticket .main-button');
+          ok((await again.innerText()).includes(!quick && r ? T.resume : quick ? T.playCard : T.play), `back from ${f}: ${await again.innerText()}`);
+          await press(again); await page.waitForSelector('.intro');
+        }
         await press(page.locator('.intro .main-button'));
         for (const [i, q] of round.questions.entries()) {
           await page.waitForSelector(`.game[data-family=${f}] .net:not(.loading)`);

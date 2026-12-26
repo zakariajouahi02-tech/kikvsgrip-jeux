@@ -151,7 +151,7 @@ const showButton = (text, cls = 'main') => h(`button.${cls}-button`, {
     };
     resume();
   },
-}, state.progress ? T.resume : text || T.play);
+}, state.progress?.results.length ? T.resume : text || T.play);
 // From a friend's older show back to the show of the day.
 const todayButton = (cls) => (played(show)
   ? h(`button.${cls}-button`, { type: 'button', onclick: () => { closeChallenge(); results(); } }, T.todayScore)
@@ -173,7 +173,7 @@ const duelButton = () => {
       };
       resume();
     },
-  }, mine() ? T.resume : T.duelPlay);
+  }, mine()?.results.length ? T.resume : T.duelPlay);
 };
 const menuButton = (text = T.pick) => h('button.second-button', { type: 'button', onclick: menu }, text);
 
@@ -207,7 +207,7 @@ function menu() {
       return h(`button.card${over ? '.over' : ''}`, { type: 'button', disabled: !!over, 'data-family': family, onclick: () => pick(family) },
         h(`span.picture.${family}`, { 'aria-hidden': 'true' }, PICTURES[family]()),
         h('strong', t.name), h('span.short', t.short),
-        h('span.state', over ? T.doneCard(over.points) : progress[family] ? T.resumeCard : T.playCard));
+        h('span.state', over ? T.doneCard(over.points) : progress[family]?.results.length ? T.resumeCard : T.playCard));
     })),
     videos(),
     h('button.second-button', { type: 'button', onclick: atRest }, T.back));
@@ -257,7 +257,8 @@ function intro(round) {
     h('h1.round-name', t.name),
     h('div.presenter', bubble(t.grip, '.down'), h('div', { html: grip('smug', [0, 0.3]) })),
     h('p.how', t.how),
-    h('button.main-button', { type: 'button', onclick: () => play(round, 0) }, T.start)).querySelector('.main-button').focus({ preventScroll: true });
+    h('button.main-button', { type: 'button', onclick: () => play(round, 0) }, T.start),
+    h('button.second-button', { type: 'button', onclick: () => match.quit() }, T.back)).querySelector('.main-button').focus({ preventScroll: true });
 }
 
 /* ---------- one question ---------- */

@@ -126,6 +126,8 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
     ok(!/\d\/\d|⚽/.test(await max.locator('body').innerText()), 'the friend’s marks stay hidden before playing');
     await layout(max, 'home');
     ok(await max.evaluate(() => document.querySelector('.ticket .main-button').getBoundingClientRect().bottom <= innerHeight), 'the button is in view');
+    await press(max.locator('.ticket .main-button')); await press(max.locator('.intro .second-button')); await max.waitForSelector('.home');
+    ok((await max.locator('.ticket .main-button').innerText()) === T.duelPlay, 'back from the challenge');
     await press(max.locator('.ticket .main-button'));
     await playAll(max, show, async () => { await max.reload(); await max.waitForSelector('.home'); await press(max.locator('.ticket .main-button')); });
     let [mine, other] = await score(max);
@@ -148,6 +150,8 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
     await open(lea, next, sent.hash, '.home');
     ok((await lea.locator('.ticket').innerText()).includes(`#${number}`) && (await lea.locator('.ticket .second-button').innerText()) === T.play, 'yesterday’s show is offered, and today’s');
     await layout(lea, 'next day');
+    await press(lea.locator('.ticket .main-button')); await press(lea.locator('.intro .second-button')); await lea.waitForSelector('.home');
+    ok((await lea.locator('.ticket .main-button').innerText()) === T.duelPlay, 'back from the older challenge');
     await press(lea.locator('.ticket .main-button'));
     await playAll(lea, show, async () => {
       await press(lea.locator('.intro .main-button')); await lea.waitForSelector('.game .net:not(.loading)'); await press(lea.locator('.quit')); await lea.waitForSelector('.home');
