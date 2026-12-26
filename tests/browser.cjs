@@ -87,6 +87,7 @@ async function everyPlayer(page, players, selector, label) {
 
   await Promise.all(wanted.map(async (name) => {
     const context = await browser.newContext({ ...PROFILES[name], permissions: ['clipboard-read', 'clipboard-write'] });
+    await context.addInitScript(() => localStorage.setItem('kikvsgrip.notice', '2')); // has already read the word about cookies
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

@@ -103,6 +103,12 @@ h1, h2, .logo { font-family: var(--title); font-weight: 1000; letter-spacing: -.
 .locker-button svg { width: 28px; height: 28px; }
 @media (max-width: 380px) { .looks.small { gap: 2px; padding: 3px; } .looks.small button { padding: 0 7px; } .top { gap: 6px; } .locker-button { gap: 5px; padding: 0 9px 0 6px; font-size: 15px; } .setting .looks { gap: 2px; } .setting .looks button { gap: 5px; padding: 0 8px 0 5px; } }
 
+/* ---------- the word about cookies, at the first launch ---------- */
+.cookies { width: min(440px, calc(100% - 28px)); max-height: calc(100dvh - 28px); margin: auto auto max(14px, env(safe-area-inset-bottom)); padding: 20px; overflow: auto; text-align: center; color: var(--ink); background: #fff; border: 5px solid var(--ink); border-radius: 24px; }
+.cookies[open] { display: grid; gap: 12px; justify-items: center; } .cookies::backdrop { background: rgb(6 7 15 / .6); }
+.cookies h2 { font: 1000 26px/1.1 var(--title); } .cookies p { font-size: 17px; line-height: 1.35; text-wrap: balance; } .cookies .note { font-size: 16px; }
+@media (min-width: 700px) { .cookies { margin: auto; } }
+
 /* ---------- the account ---------- */
 .account { gap: 14px; text-align: center; justify-content: safe center; }
 .account h1 { color: var(--yellow); font-size: clamp(38px, 12vw, 60px); -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }

@@ -29,8 +29,7 @@ Limites : 5 essais par code, 1 code par minute, 5 par heure et 10 par jour pour 
 
 1. Serveur, nom de domaine et envoi Brevo (domaine validé, suivi des ouvertures et des clics désactivé).
 2. Loi 25 : titre et courriel de la personne responsable dans `privacy` (`js/config.js`), et évaluation écrite des risques, car les données sortent du Québec (serveur et Brevo).
-3. Accord de Zak : la règle du brief dit « seulement le courriel », et le compte garde aussi les chiffres du jeu.
-4. Copies de sauvegarde de la base : dire dans le texte « What we keep » combien de temps elles durent.
-5. `accounts: true`.
+3. Copies de sauvegarde de la base : dire dans le texte « What we keep » combien de temps elles durent.
+4. `accounts: true`. L'avis du premier lancement se montre alors une nouvelle fois à tout le monde, avec la phrase sur le cookie de connexion.
 
 Essai en local : `node tests/account.cjs` joue tout le parcours, sans envoyer de vrai courriel.

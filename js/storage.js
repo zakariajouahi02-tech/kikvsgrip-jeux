@@ -20,7 +20,8 @@ export function load() {
 // Everything the player ever did in this browser, erased.
 export function erase() {
   memory = null;
-  try { localStorage.removeItem(KEY); } catch { /* private mode */ }
+  read = 0;
+  try { localStorage.removeItem(KEY); localStorage.removeItem(READ); } catch { /* private mode */ }
   return load();
 }
 
@@ -45,6 +46,17 @@ function totalOf({ days, streak, extra }) {
   }
   for (const [family, { marks }] of Object.entries(extra?.done ?? {})) if (marks) total.games = addMarks(total.games, family, marks);
   return total;
+}
+
+// The word about cookies at the first launch: which version of it the player has read (0: none).
+const READ = 'kikvsgrip.notice';
+let read = 0;
+export function noticeRead() {
+  try { return Number(localStorage.getItem(READ)) || read; } catch { return read; }
+}
+export function readNotice(version) {
+  read = version;
+  try { localStorage.setItem(READ, version); } catch { /* private mode */ }
 }
 
 export function save(state) {

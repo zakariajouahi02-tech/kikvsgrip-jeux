@@ -44,6 +44,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
     const press = (l) => (touch ? l.tap() : l.click());
     const device = async (state) => {
       const context = await browser.newContext(PROFILES[name]), page = await context.newPage();
+      await context.addInitScript(() => localStorage.setItem('kikvsgrip.notice', '2')); // has already read the word about cookies
       page.on('pageerror', (e) => errors.push(e.message));
       page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) errors.push('outside request: ' + r.url()); });
       await page.goto(base + 'assets/icon.svg');

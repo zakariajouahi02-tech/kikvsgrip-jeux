@@ -3,7 +3,9 @@ const { chromium, devices } = require('playwright');
 const { spawn } = require('child_process');
 const path = require('path');
 const root = path.join(__dirname, '..');
+require('fs').mkdirSync(path.join(__dirname, 'screens'), { recursive: true });
 const PORT = 8123, base = `http://localhost:${PORT}/`;
+const READ = () => { try { localStorage.setItem('kikvsgrip.notice', '2'); } catch { /* blocked */ } }; // has already read the word about cookies
 const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
 (async () => {
   // the first day whose show opens with this game
@@ -20,6 +22,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // every question left unanswered: the show still ends, with 0
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
+      await p.addInitScript(READ);
       const errors = [];
       p.on('pageerror', (e) => errors.push(e.message));
       await p.clock.install({ time: new Date('2026-12-26T12:00:00Z') });
@@ -45,6 +48,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // hidden tab: the clock stops
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
+      await p.addInitScript(READ);
       await p.goto(base + `?date=${opensWith('equation')}`);
       await p.locator('.home .main-button').tap(); await p.locator('.intro .main-button').tap();
       await p.waitForSelector('.net:not(.loading)');
@@ -60,16 +64,47 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // storage blocked
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
+      await p.addInitScript(READ);
       await p.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }));
-      await p.goto(base); await p.locator('.looks button').nth(1).tap();
+      await p.goto(base); await p.locator('.cookies .main-button').tap();
+      await p.locator('.looks button').nth(1).tap();
       ok((await p.evaluate(() => document.documentElement.dataset.theme)) === 'night', 'look can change when storage is blocked');
       await p.locator('.home .main-button').tap(); await p.waitForSelector('.intro');
       ok(true, 'playable when storage is blocked');
       await c.close();
     },
+    // first launch: one word about what is saved, on every screen
+    ...Object.entries({
+      phone, small: { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+      sideways: { ...phone, viewport: { width: 750, height: 342 } }, tablet: { ...devices['iPad (gen 7)'], defaultBrowserType: undefined }, computer: { viewport: { width: 1366, height: 768 } },
+    }).map(([name, screen], i) => async () => {
+      const c = await b.newContext(screen), p = await c.newPage(), errors = [];
+      p.on('pageerror', (e) => errors.push(e.message));
+      const box = p.locator('.cookies'), press = (l) => (name === 'computer' ? l.click() : l.tap());
+      await p.goto(base); await box.waitFor(); await p.evaluate(() => document.fonts.ready);
+      ok(!(await p.evaluate(() => localStorage.length + document.cookie.length)), `${name}: nothing saved before the word about it`);
+      ok(!/account/.test(await box.innerText()), `${name}: no word about accounts while they are off`);
+      await p.goto(base + '?accounts'); await box.waitFor(); // the longest version
+      ok(/account/.test(await box.innerText()), `${name}: the sign-in cookie is said`);
+      ok(await box.evaluate((el) => { const r = el.getBoundingClientRect(), g = el.querySelector('button').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && el.scrollWidth <= el.clientWidth && g.height >= 44 && g.bottom <= innerHeight; }), `${name}: all on the screen, button included`);
+      await p.waitForTimeout(200);
+      await p.screenshot({ path: path.join(__dirname, 'screens', `${name}-cookies.png`) });
+      await p.goto(base); await box.waitFor();
+      if (i % 2) await p.keyboard.press('Escape'); else await press(box.locator('button'));
+      await box.waitFor({ state: 'detached' });
+      await p.reload(); await p.waitForSelector('.home'); await p.waitForTimeout(200);
+      ok(!(await box.count()), `${name}: said only once`);
+      await p.goto(base + '?accounts'); await box.waitFor();
+      ok(true, `${name}: said again when accounts arrive`);
+      await press(box.locator('button')); await press(p.locator('.locker-button')); await press(p.locator('.danger button')); await press(p.locator('.erase')); await p.waitForSelector('.home');
+      ok(!(await p.evaluate(() => localStorage.length)), `${name}: erased with the rest`);
+      ok(!errors.length, `${name}: no script error ` + errors.join());
+      await c.close();
+    }),
     // sideways: nothing cut, page scrolls
     async () => {
       const c = await b.newContext({ ...phone, viewport: { width: 750, height: 342 } }), p = await c.newPage();
+      await p.addInitScript(READ);
       await p.goto(base + `?date=${opensWith('equation')}`); await p.locator('.home .main-button').tap(); await p.locator('.intro .main-button').tap(); await p.waitForSelector('.net:not(.loading)');
       ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sideways: no sideways scroll');
       await p.locator('.choice').first().scrollIntoViewIfNeeded(); await p.locator('.choice').first().tap(); await p.locator('.react .main-button').tap();
@@ -79,6 +114,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); console.log('ok', m); };
     // an excluded country in the data: the game refuses to start
     async () => {
       const c = await b.newContext(phone), p = await c.newPage();
+      await p.addInitScript(READ);
       await p.route('**/countries.json', async (route) => { const r = await route.fetch(); route.fulfill({ response: r, body: (await r.text()).replace('"name": "Brazil"', '"name": "Russia"') }); });
       await p.goto(base); await p.waitForSelector('.wait .main-button');
       ok(!(await p.locator('.home').count()), 'a show with an excluded country is refused');

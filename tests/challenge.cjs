@@ -43,6 +43,7 @@ const ok = (c, m) => { if (!c) throw new Error(m); };
       page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) errors.push('outside request: ' + r.url()); });
       await page.goto(base + 'assets/icon.svg');
       await page.evaluate((theme) => localStorage.setItem('kikvsgrip.v1', JSON.stringify({ days: {}, theme })), LOOK[name]);
+      await page.evaluate(() => localStorage.setItem('kikvsgrip.notice', '2')); // has already read the word about cookies
       return page;
     };
     const open = async (page, date, hash, wait) => { await page.goto('about:blank'); await page.goto(`${base}?date=${date}${hash}`); await page.waitForSelector(wait); await page.evaluate(() => document.fonts.ready); };

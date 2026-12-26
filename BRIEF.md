@@ -53,7 +53,7 @@ Le tout doit marcher parfaitement sur cellulaire (vertical) d'abord, puis sur or
 
 - Pays exclus, jamais montrés ni nommés dans le jeu, ni comme bonne réponse, ni comme mauvais choix, ni comme voisin : Iran, Iraq, Syria, Afghanistan, Russia, Belarus, Ukraine, North Korea, China, Taiwan, Cuba, Venezuela, Israel, Palestine, Serbia, Kosovo, Turkey, Pakistan. Une vérification automatique doit refuser tout show qui en contient un.
 - Pas d'écusson de club, pas de visage d'une vraie personne.
-- Aucune clé, aucun mot de passe dans le dépôt. On garde seulement le courriel, avec l'accord du joueur. Jamais vendu, effacé sur demande. Aucun pisteur publicitaire. (Règle changée par Zak en décembre 2026. Tant qu'il n'y a pas de serveur, rien n'est collecté.)
+- Aucune clé, aucun mot de passe dans le dépôt. Pour les comptes, on garde le courriel, les scores, les réglages et la date de l'accord, avec l'accord du joueur. Rien d'autre. Jamais vendu, effacé sur demande. Aucun pisteur publicitaire. (Règle changée par Zak le 26 décembre 2026. Tant qu'il n'y a pas de serveur, rien n'est collecté.)
 - Ne pas toucher aux autres dépôts de Zak (kikvsgrip, kikvsgrip-robots) : lecture seulement.
 - Ne rien publier sur les réseaux, ne rien acheter, ne créer aucun compte.
 

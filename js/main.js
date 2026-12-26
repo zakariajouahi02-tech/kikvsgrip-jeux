@@ -6,7 +6,7 @@ import { buildShow, buildExtras, utcDate, msToNextShow } from './show.js';
 import { assertClean } from './guard.js';
 import { searcher } from './search.js';
 import { questionScore, tally } from './score.js';
-import { load, save, erase, addMarks, finishDay, finishDuel, streakOn, weekOf } from './storage.js';
+import { load, save, erase, addMarks, finishDay, finishDuel, streakOn, weekOf, noticeRead, readNotice } from './storage.js';
 import { ROUNDS } from './rounds.js';
 import { shareText, share } from './share.js';
 import { merge } from './sync.js';
@@ -281,10 +281,24 @@ async function start() {
     if (signedIn()) await Promise.race([sync(), new Promise((ok) => setTimeout(ok, 2500))]);
     openChallenge(countries, excluded, football);
     atRest();
+    cookies();
   } catch (e) {
     console.error(e);
     screen('wait', h('p.loading', T.error), h('button.main-button', { type: 'button', onclick: () => location.reload() }, T.reload));
   }
+}
+
+// Once, at the first launch: what is saved here. Nothing in the game needs a yes or a no: it has no optional cookie.
+// If one is ever added (ads, statistics), it needs a real choice, Accept or Refuse, and stays off until then.
+function cookies() {
+  const version = ACCOUNTS ? 2 : 1;
+  if (noticeRead() >= version) return;
+  const box = h('dialog.cookies', { 'aria-labelledby': 'cookies-title', onclose: () => { readNotice(version); box.remove(); } },
+    h('h2', { id: 'cookies-title' }, T.cookies),
+    h('p', T.cookiesText), ACCOUNTS ? h('p', T.cookiesAccount) : null, h('p.note', T.cookiesMore),
+    h('button.main-button', { type: 'button', onclick: () => box.close() }, T.cookiesOk));
+  document.body.append(box);
+  box.showModal();
 }
 
 function ofToday() {
