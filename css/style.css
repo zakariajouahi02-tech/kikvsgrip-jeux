@@ -340,6 +340,13 @@ h1, h2, .logo { font-family: var(--title); font-weight: 1000; letter-spacing: -.
   .game { gap: 14px; } .host svg { height: 124px; } .react .face svg { height: 118px; } .choice { min-height: 92px; } .tile { min-height: 72px; } 
 }
 
+/* tablets held upright: wider, with bigger characters */
+@media (min-width: 700px) and (max-width: 899px) {
+  .screen, .top { max-width: 680px; } .home { gap: 20px; } .game { gap: 18px; }
+  .host svg { height: 160px; } .host .bubble, .react .bubble { font-size: 23px; } .react .face svg { height: 150px; }
+  .menu .cards { grid-template-columns: repeat(6, 1fr); } .card { grid-column: span 2; } .card:nth-child(n + 4), .card:last-child { grid-column: span 3; }
+}
+
 /* ---------- computer: Grip on the left, the goal in the middle, Kik on the right ---------- */
 @media (min-width: 900px) {
   .game {

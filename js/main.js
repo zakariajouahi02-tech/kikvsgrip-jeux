@@ -480,7 +480,7 @@ function locker() {
 const view = window.visualViewport;
 if (view) {
   const fit = () => {
-    const typing = document.activeElement?.matches?.('.guess') && view.height < 560 && !matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const typing = document.activeElement?.matches?.('.guess') && view.height < (innerWidth < 700 ? 560 : 760) && !matchMedia('(hover: hover) and (pointer: fine)').matches;
     document.body.classList.toggle('typing', !!typing);
     document.documentElement.style.setProperty('--view', `${view.height}px`);
     document.documentElement.style.setProperty('--view-top', `${view.offsetTop}px`);

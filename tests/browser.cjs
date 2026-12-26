@@ -1,4 +1,4 @@
-// Plays whole shows in Chromium, on phones and on a computer.  node tests/browser.cjs [phone|small|computer]
+// Plays whole shows in Chromium, on phones, tablets and a computer.  node tests/browser.cjs [phone|small|tablet|tabletside|computer]
 const { chromium, devices } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -17,6 +17,8 @@ const server = http.createServer((q, r) => {
 const PROFILES = {
   phone: { ...devices['iPhone 13'], defaultBrowserType: undefined },
   small: { viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  tablet: { ...devices['iPad (gen 7)'], defaultBrowserType: undefined },
+  tabletside: { ...devices['iPad (gen 7) landscape'], defaultBrowserType: undefined },
   computer: { viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 },
 };
 const ok = (c, m) => { if (!c) throw new Error(m); };
@@ -104,7 +106,7 @@ async function everyPlayer(page, players, selector, label) {
       if (d === 0) { // the three looks, each kept after a reload; then the whole show in one of them
         const look = () => page.evaluate(() => [document.documentElement.dataset.theme, document.querySelector('meta[name=theme-color]').content, localStorage.getItem('kikvsgrip.v1') && JSON.parse(localStorage.getItem('kikvsgrip.v1')).theme]);
         ok((await look())[0] === 'day', 'starts in the day look');
-        const mine = { phone: 'day', small: 'night', computer: 'street' }[name];
+        const mine = { phone: 'day', small: 'night', computer: 'street', tablet: 'street', tabletside: 'day' }[name];
         for (const t of [...Object.keys(THEMES).filter((x) => x !== mine), mine]) {
           await press(page.locator('.looks button', { hasText: T.looks[t] }));
           ok((await look()).join() === [t, THEMES[t], t].join(), `look ${t}: ${await look()}`);
@@ -119,7 +121,7 @@ async function everyPlayer(page, players, selector, label) {
           await page.keyboard.press('ArrowLeft');
         }
       }
-      ok((await page.evaluate(() => document.documentElement.dataset.theme)) === { phone: 'day', small: 'night', computer: 'street' }[name], 'the look stays');
+      ok((await page.evaluate(() => document.documentElement.dataset.theme)) === { phone: 'day', small: 'night', computer: 'street', tablet: 'street', tabletside: 'day' }[name], 'the look stays');
       await layout(page, 'home'); await visible(page, '.main-button', 'home'); await snap(`${d}-home`);
       await press(page.locator('.main-button'));
       const playRound = async (round, r) => {
