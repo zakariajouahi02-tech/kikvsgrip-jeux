@@ -20,6 +20,8 @@ Site statique, sans compilation : `npm start`, puis http://localhost:8080. En lo
 | Pays exclus et leur vérification | `data/excluded.json`, `js/guard.js` |
 | Données des pays, avec les 2 sources | `data/countries.json` (créé par `tools/build_countries.py`) |
 
-Tests : `npm test` (règles, 10 ans de shows) et `npm run test:browser` (parties complètes sur cellulaire, tablette et ordi, demande Playwright).
+Comptes (éteints pour l'instant) : serveur dans `server/` (voir `server/README.md`), écrans et synchro dans `js/main.js`, `js/account.js` et `js/sync.js`. Ils s'allument avec `accounts` et `privacy` dans `js/config.js`.
+
+Tests : `npm test` (règles, 10 ans de shows, serveur des comptes) et `npm run test:browser` (parties complètes sur cellulaire, tablette et ordi, demande Playwright).
 
 Licences : drapeaux flag-icons (MIT), police Nunito (OFL). Les textes des licences sont à côté des fichiers.

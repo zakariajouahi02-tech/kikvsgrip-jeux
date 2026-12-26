@@ -62,7 +62,7 @@ export function finishDuel(state, date, result, today, keepDays) {
 }
 
 export function finishDay(state, date, result) {
-  if (state.days[date]) return state;
+  if (state.days[date]) return { ...state, progress: null }; // already saved, maybe by another device
   const s = state.streak;
   const count = s.last === shift(date, -1) ? s.count + 1 : 1;
   const oldest = shift(date, -30);

@@ -103,6 +103,21 @@ h1, h2, .logo { font-family: var(--title); font-weight: 1000; letter-spacing: -.
 .locker-button svg { width: 28px; height: 28px; }
 @media (max-width: 380px) { .looks.small { gap: 2px; padding: 3px; } .looks.small button { padding: 0 7px; } .top { gap: 6px; } .locker-button { gap: 5px; padding: 0 9px 0 6px; font-size: 15px; } .setting .looks { gap: 2px; } .setting .looks button { gap: 5px; padding: 0 8px 0 5px; } }
 
+/* ---------- the account ---------- */
+.account { gap: 14px; text-align: center; justify-content: safe center; }
+.account h1 { color: var(--yellow); font-size: clamp(38px, 12vw, 60px); -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }
+.account form { display: grid; gap: 12px; justify-items: center; }
+.name { width: 100%; font-weight: 800; display: grid; gap: 6px; }
+.field { width: 100%; height: 56px; padding: 0 14px; font: 800 20px/1 var(--text); color: var(--ink); background: var(--paper); border: 4px solid var(--ink); border-radius: 14px; }
+.field::placeholder { color: #5f6672; opacity: 1; font-weight: 600; } .field:focus { outline: 4px solid #2b76eb; outline-offset: 0; }
+.code { text-align: center; font-size: 34px; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.tick { width: 100%; min-height: 44px; display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: center; font-size: 16px; line-height: 1.25; }
+.tick input { width: 28px; height: 28px; margin: 0; accent-color: #1b458f; }
+.problem { color: #b3141b; font-weight: 800; text-align: center; text-wrap: balance; } .problem:empty { display: none; }
+.privacy summary { min-height: 44px; display: flex; align-items: center; font-weight: 800; cursor: pointer; } .privacy summary::after { content: '+'; margin-left: auto; font: 1000 26px/1 var(--title); } .privacy[open] summary::after { content: '–'; }
+.privacy { padding-block: 6px; } .privacy ul { display: grid; gap: 8px; padding: 4px 0 10px; font-size: 16px; line-height: 1.35; }
+.account-panel { display: grid; gap: 10px; justify-items: center; } .account-panel h2 { margin: 0; justify-self: start; } .account-panel p { width: 100%; } .account-panel .email { font-weight: 900; overflow-wrap: anywhere; }
+
 /* ---------- the player's page ---------- */
 .locker { gap: 14px; text-align: center; }
 .locker h1 { color: var(--yellow); font-size: clamp(38px, 12vw, 60px); -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }

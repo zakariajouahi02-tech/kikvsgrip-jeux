@@ -9,12 +9,17 @@ import { questionScore, tally } from './score.js';
 import { load, save, erase, addMarks, finishDay, finishDuel, streakOn, weekOf } from './storage.js';
 import { ROUNDS } from './rounds.js';
 import { shareText, share } from './share.js';
+import { merge } from './sync.js';
+import { call, exchange, loadAccount, saveAccount } from './account.js';
 import { readChallenge, challengeLink, marksByRound, isSame } from './challenge.js';
 
 const app = document.getElementById('app');
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 // On a developer's machine only: ?date=2027-01-05 plays another day.
 const today = () => (LOCAL && new URLSearchParams(location.search).get('date')) || utcDate();
+
+// Accounts are switched on in config.js; on a developer's machine, ?accounts shows them.
+const ACCOUNTS = CONFIG.accounts || (LOCAL && new URLSearchParams(location.search).has('accounts'));
 
 let show, extras, byCode, search, searchPlayer, playerById, state, counts;
 let match; // what is being played: the show of the day, a friend's show, or one game of the menu
@@ -45,12 +50,16 @@ function paintLook(name) {
   document.querySelector('meta[name=theme-color]').content = THEMES[name];
 }
 paintLook(look());
+function paintMotion() {
+  if (state.motion === false) document.documentElement.dataset.motion = 'off'; else delete document.documentElement.dataset.motion;
+}
 const looks = (cls = '') => {
   const names = Object.keys(THEMES);
   const choose = (name) => {
     paintLook(name);
     state.theme = name;
     save(state);
+    syncSoon();
     buttons.forEach((b, i) => { b.setAttribute('aria-checked', names[i] === name); b.tabIndex = names[i] === name ? 0 : -1; });
   };
   const buttons = names.map((name, i) => h('button', {
@@ -87,6 +96,163 @@ function closeChallenge() {
   history.replaceState(null, '', location.pathname + location.search);
 }
 
+/* ---------- the account: the same numbers on every device ---------- */
+let account = null, syncError = null, syncing = null, syncTimer;
+const signedIn = () => account && !account.out;
+
+// Never blocks the game: without the server, everything goes on in this browser and is sent later.
+function sync(first) {
+  clearTimeout(syncTimer);
+  if (!signedIn() && !first) return Promise.resolve();
+  syncing = (syncing ?? Promise.resolve()).then(async () => {
+    if (!signedIn()) return;
+    const before = JSON.parse(JSON.stringify(state)), who = account;
+    try {
+      const r = await exchange(before, who, first);
+      if (account !== who) return; // signed out in the meantime
+      // Something may have been played while waiting; a game on screen keeps its own pieces.
+      const playing = ['intro', 'game'].includes(document.body.dataset.screen);
+      const now = merge(state, r.merged, before);
+      state = playing ? { ...now, progress: state.progress, extra: state.extra, duel: state.duel } : now;
+      ofToday();
+      account = saveAccount(r.account);
+      save(state);
+      syncError = null;
+      if (THEMES[state.theme]) paintLook(state.theme);
+      paintMotion();
+      if (document.body.dataset.screen === 'home' && !before.days[show.date] && state.days[show.date]) atRest(); // today's show was played elsewhere
+    } catch (e) {
+      syncError = e.code ?? 'other';
+      if (e.code === 'signed-out' && account === who) account = saveAccount({ ...account, out: true });
+      if (!e.code) console.error(e);
+    }
+  });
+  return syncing;
+}
+function syncSoon() {
+  clearTimeout(syncTimer);
+  if (signedIn()) syncTimer = setTimeout(sync, 800);
+}
+
+// Back to a browser that knows nothing about the player.
+function forget() {
+  clearTimeout(syncTimer);
+  account = saveAccount(null);
+  state = erase();
+  ofToday();
+  notice = syncError = null;
+  paintMotion();
+  paintLook(Object.keys(THEMES)[0]);
+}
+
+const problem = (e) => {
+  const p = T.problems[e.code] ?? T.problems.other;
+  return typeof p === 'function' ? p(e.seconds) : p;
+};
+const privacyNote = () => h('details.panel.privacy', h('summary', T.privacy),
+  h('ul', T.privacyLines.map((line) => h('li', line)), CONFIG.privacy ? h('li', T.privacyContact(CONFIG.privacy)) : null));
+
+function signIn(email = '') {
+  const field = h('input.field', { type: 'email', name: 'email', autocomplete: 'email', inputmode: 'email', autocapitalize: 'none', spellcheck: 'false', maxlength: 254, 'aria-label': T.emailLabel, placeholder: 'you@example.com' });
+  field.value = email;
+  const box = (text) => { const i = h('input', { type: 'checkbox' }); return [i, h('label.tick', i, h('span', text))]; };
+  const [age, ageLabel] = box(T.ageBox), [consent, consentLabel] = box(T.consentBox);
+  const status = h('p.problem', { role: 'alert' });
+  const go = h('button.main-button', { type: 'submit' }, T.sendCode);
+  screen('account',
+    h('h1', T.account),
+    h('p.tagline', T.accountPitch),
+    h('form.panel', {
+      novalidate: true,
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (go.disabled) return;
+        status.textContent = '';
+        go.disabled = true; go.textContent = T.sending;
+        try {
+          await call('POST', 'code', { email: field.value, age: age.checked, consent: consent.checked });
+          if (go.isConnected) enterCode(field.value.trim());
+        } catch (e) { status.textContent = problem(e); }
+        go.disabled = false; go.textContent = T.sendCode;
+      },
+    }, h('label.name', T.emailLabel, field), ageLabel, consentLabel, status, go),
+    privacyNote(),
+    h('button.second-button', { type: 'button', onclick: locker }, T.back));
+}
+
+function enterCode(email) {
+  const field = h('input.field.code', { type: 'text', name: 'code', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 6, 'aria-label': T.codeLabel, placeholder: '······' });
+  const status = h('p.problem', { role: 'alert' });
+  const go = h('button.main-button', { type: 'submit' }, T.codeGo);
+  const again = h('button.second-button', { type: 'button', disabled: true });
+  const form = h('form.panel', {
+    novalidate: true,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      if (go.disabled || field.value.length < 6) return;
+      status.textContent = '';
+      go.disabled = true;
+      try {
+        const me = await call('POST', 'login', { email, code: field.value });
+        if (account && account.id !== me.id) forget(); // this browser still had another player's numbers
+        account = saveAccount(account?.id === me.id ? { ...account, out: false } : { id: me.id, email: me.email, version: me.version, base: null });
+        await sync(me);
+        locker();
+      } catch (e) {
+        status.textContent = problem(e);
+        field.value = ''; field.focus();
+        go.disabled = false;
+      }
+    },
+  }, h('label.name', T.codeLabel, field), status, go);
+  field.addEventListener('input', () => {
+    field.value = field.value.replace(/\D/g, '').slice(0, 6);
+    if (field.value.length === 6) form.requestSubmit();
+  });
+  screen('account', h('h1', T.account), h('p.tagline', T.codeSent(email)), form, again,
+    h('button.second-button', { type: 'button', onclick: () => signIn(email) }, T.otherEmail));
+
+  let id;
+  const count = (seconds) => {
+    const end = Date.now() + seconds * 1000;
+    clearInterval(id);
+    const beat = () => {
+      const left = Math.ceil((end - Date.now()) / 1000);
+      again.disabled = left > 0;
+      again.textContent = left > 0 ? T.codeWait(left) : T.codeAgain;
+      if (left <= 0) clearInterval(id);
+    };
+    id = setInterval(beat, 500);
+    beat();
+  };
+  again.addEventListener('click', async () => {
+    again.disabled = true; status.textContent = '';
+    try { await call('POST', 'code', { email, age: true, consent: true }); count(60); } catch (e) { status.textContent = problem(e); count(e.seconds ?? 5); }
+  });
+  leave = () => clearInterval(id);
+  count(60);
+  field.focus({ preventScroll: true });
+}
+
+function accountPanel() {
+  if (!ACCOUNTS) return null;
+  if (!signedIn()) return h('section.panel.account-panel', h('h2', T.account), h('p', account ? T.signedOut : T.accountPitch),
+    h('button.second-button', { type: 'button', onclick: () => signIn(account?.email) }, T.signIn));
+  const status = h('p.problem', { role: 'alert' });
+  const out = h('button.second-button', {
+    type: 'button',
+    onclick: async () => {
+      out.disabled = true;
+      await sync(); // what is new first goes to the account
+      if (syncError && syncError !== 'signed-out') { status.textContent = problem({ code: 'offline' }); out.disabled = false; return; }
+      try { await call('POST', 'logout'); } catch (e) { status.textContent = problem(e); out.disabled = false; return; }
+      forget();
+      home();
+    },
+  }, T.logOut);
+  return h('section.panel.account-panel', h('h2', T.account), h('p.email', account.email), h('p', syncError ? T.notSynced : T.synced), status, out, h('p.note', T.logOutPitch));
+}
+
 /* ---------- start ---------- */
 async function start() {
   screen('wait', h('p.loading', T.loading));
@@ -110,6 +276,9 @@ async function start() {
     counts = show.rounds.map((r) => r.questions.length);
     state = load();
     ofToday();
+    if (ACCOUNTS) account = loadAccount();
+    // Numbers from the other devices first, but nobody waits long for them.
+    if (signedIn()) await Promise.race([sync(), new Promise((ok) => setTimeout(ok, 2500))]);
     openChallenge(countries, excluded, football);
     atRest();
   } catch (e) {
@@ -167,6 +336,7 @@ const duelButton = () => {
         finish: () => {
           state = finishDuel(state, s.date, dayOf(s, mine().results, counts), show.date, CONFIG.challengeDays);
           save(state);
+          syncSoon();
           duelResults();
         },
         get progress() { return mine() ?? (state.duel = { date: s.date, results: [] }); },
@@ -229,6 +399,7 @@ function pickResults(family) {
   state.total.games = addMarks(state.total.games, family, state.extra.done[family].marks);
   delete state.extra.progress[family];
   save(state);
+  syncSoon();
   screen('results',
     h('section.score-card',
       h('p.eyebrow', T.rounds[family].name),
@@ -378,6 +549,7 @@ function finish() {
   if (notice) closeChallenge(); // it has been read
   state = finishDay(state, show.date, dayOf(show, state.progress.results, counts));
   save(state);
+  syncSoon();
   results();
 }
 
@@ -480,7 +652,7 @@ function week(streak = streakOn(state, show.date)) {
       fill.style.height = `${(d.score ?? 0) / 10}%`;
       return h(`li${d.today ? '.today' : ''}`, h('span.val', d.score === null ? '' : String(d.score)), h('span.col', fill), h('span.day', T.weekdays[i]));
     })),
-    h('p.note', T.weekNote));
+    signedIn() ? null : h('p.note', T.weekNote));
 }
 
 /* ---------- the player's own page: numbers, settings, data ---------- */
@@ -497,28 +669,30 @@ function locker() {
       save(state);
       motion.setAttribute('aria-checked', state.motion);
       motion.lastChild.textContent = state.motion ? T.on : T.off;
-      if (state.motion) delete document.documentElement.dataset.motion; else document.documentElement.dataset.motion = 'off';
+      paintMotion();
+      syncSoon();
     },
   }, h('i'), h('span', state.motion === false ? T.off : T.on));
 
   // Two steps, so that nobody loses a streak by accident.
-  const danger = h('div.danger');
+  const danger = h('div.danger'), mine = signedIn();
   const ask = () => {
-    const no = h('button.second-button', { type: 'button', onclick: () => { offer(); danger.firstChild.focus(); } }, T.eraseNo);
-    danger.replaceChildren(h('p', { role: 'alert' }, T.eraseSure), h('button.second-button.erase', {
+    const no = h('button.second-button', { type: 'button', onclick: () => { offer(); danger.firstChild.focus(); } }, mine ? T.removeNo : T.eraseNo);
+    const status = h('p.problem', { role: 'alert' });
+    danger.replaceChildren(h('p', { role: 'alert' }, mine ? T.removeSure : T.eraseSure), status, h('button.second-button.erase', {
       type: 'button',
-      onclick: () => {
-        state = erase();
-        ofToday();
-        notice = null;
-        delete document.documentElement.dataset.motion;
-        paintLook(Object.keys(THEMES)[0]);
+      onclick: async (e) => {
+        if (mine) {
+          e.target.disabled = true;
+          try { await call('DELETE', 'me'); } catch (err) { status.textContent = problem(err); e.target.disabled = false; return; }
+        }
+        forget();
         home();
       },
-    }, T.eraseYes), no);
+    }, mine ? T.removeYes : T.eraseYes), no);
     no.focus();
   };
-  const offer = () => danger.replaceChildren(h('button.second-button', { type: 'button', onclick: ask }, T.erase));
+  const offer = () => danger.replaceChildren(h('button.second-button', { type: 'button', onclick: ask }, mine ? T.remove : T.erase));
   offer();
 
   screen('locker',
@@ -544,11 +718,13 @@ function locker() {
         return h('li', h('span.label', T.rounds[family].name), h('span.pts', asked ? T.ofQuestions(good, asked) : T.notYet), h('span.meter', { 'aria-hidden': 'true' }, fill));
       }))) : null,
     total.shows ? week() : null,
+    accountPanel(),
     h('section.panel.settings',
       h('h2', T.settings),
       h('div.setting', h('span.label', T.lookLabel), looks()),
       h('div.setting', h('span.label', T.motion), motion)),
-    h('section.panel.data', h('h2', T.data), h('p', T.dataNote), danger),
+    h('section.panel.data', h('h2', T.data), h('p', mine ? T.accountNote : T.dataNote), danger),
+    ACCOUNTS ? privacyNote() : null,
     h('button.main-button', { type: 'button', onclick: atRest }, T.back));
 }
 

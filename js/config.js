@@ -8,6 +8,10 @@ export const CONFIG = {
   basePart: 0.6,
   // Each wrong try multiplies the points of the question by this.
   wrongTryFactor: 0.75,
+  // Accounts need the server of server/ next to the game. Off = nothing about them is shown, nothing is sent.
+  accounts: false,
+  // Who players write to about their data (Quebec's Law 25): { title, email }. Needed before accounts are switched on.
+  privacy: null,
   youtube: 'https://www.youtube.com/@kikvsgrip?sub_confirmation=1',
   longVideos: 'https://www.youtube.com/@kikvsgrip/videos',
   // limit = seconds to answer, grace = seconds during which speed stays at 100 %.

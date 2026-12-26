@@ -2,9 +2,10 @@
   "name": "kikvsgrip-jeux",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22.13" },
   "scripts": {
     "start": "python3 -m http.server 8080",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node tests/browser.cjs && node tests/challenge.cjs && node tests/edge.cjs"
+    "test:browser": "node tests/browser.cjs && node tests/challenge.cjs && node tests/account.cjs && node tests/edge.cjs"
   }
 }
